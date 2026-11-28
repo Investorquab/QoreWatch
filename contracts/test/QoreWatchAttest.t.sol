@@ -4,23 +4,52 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {QoreWatchAttest} from "../src/QoreWatchAttest.sol";
 
+/// A stand-in for QoreChain's PQC precompile, etched over 0x…0a02 in tests.
+contract MockPQC {
+    bool internal immutable _registered;
+    uint8 internal immutable _algo;
+
+    constructor(bool registered, uint8 algo) {
+        _registered = registered;
+        _algo = algo;
+    }
+
+    function pqcKeyStatus(address) external view returns (bool, uint8, bytes memory) {
+        // ML-DSA-87 public keys are 2592 bytes (FIPS-204); shape the mock like the real thing.
+        return (_registered, _algo, new bytes(_registered ? 2592 : 0));
+    }
+}
+
 contract QoreWatchAttestTest is Test {
     QoreWatchAttest internal c;
     address internal alice = makeAddr("alice");
     address internal bob = makeAddr("bob");
 
-    event Attested(address indexed account, uint16 score, bytes32 reportHash, bytes8 code, uint64 time);
+    // Mirrors the constant in QoreWatchAttest.
+    address internal constant PQC_KEY_STATUS = 0x0000000000000000000000000000000000000a02;
+    uint8 internal constant MLDSA87 = 7;
+
+    event Attested(
+        address indexed account, uint16 score, bytes32 reportHash, bytes8 code, uint64 time, uint8 pqcAlgorithmId
+    );
+
+    /// Make the PQC precompile report a (not) registered key for every account.
+    function _setPqc(bool registered) internal {
+        MockPQC m = new MockPQC(registered, registered ? MLDSA87 : uint8(0));
+        vm.etch(PQC_KEY_STATUS, address(m).code);
+    }
 
     function setUp() public {
         c = new QoreWatchAttest();
         vm.warp(1_795_000_000);
         vm.roll(10_400_000);
+        _setPqc(true); // by default every account has a registered ML-DSA-87 key
     }
 
     function test_attest_records_latest_and_emits() public {
         bytes32 h = keccak256("report");
         vm.expectEmit(true, false, false, true, address(c));
-        emit Attested(alice, 92, h, bytes8(0x4142434432333435), 1_795_000_000);
+        emit Attested(alice, 92, h, bytes8(0x4142434432333435), 1_795_000_000, MLDSA87);
         vm.prank(alice);
         c.attest(92, h, bytes8(0x4142434432333435));
         (uint64 time, uint64 blockNumber, uint16 score, bytes32 reportHash) = c.latest(alice);
@@ -29,6 +58,15 @@ contract QoreWatchAttestTest is Test {
         assertEq(score, 92);
         assertEq(reportHash, h);
         assertEq(c.count(alice), 1);
+    }
+
+    function test_refuses_an_account_without_a_post_quantum_key() public {
+        _setPqc(false);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(QoreWatchAttest.NoPostQuantumKey.selector, alice));
+        c.attest(90, keccak256("report"), bytes8(0));
+        (bool exists,,) = c.attestationOf(alice);
+        assertFalse(exists);
     }
 
     function test_attestation_is_always_about_the_sender() public {

@@ -2,10 +2,12 @@
 
 `QoreWatchAttest` lets an account record its QoreWatch post-quantum check on QoreChain, from its own account: the score, a report hash (`reportHash`: the SHA3-256 of the canonical report) and the one-time code the bot issued. The bot then confirms in Telegram that what landed on chain matches the report it gave. It holds no funds and stores data only for `msg.sender`.
 
+**Post-quantum gate (on chain).** Before recording, `attest` calls QoreChain's PQC key-status precompile, `IQorePQC.pqcKeyStatus` at `0x0000000000000000000000000000000000000a02` (written lowercase so Solidity accepts it), and reverts with `NoPostQuantumKey` unless the sender has a registered post-quantum key. QoreChain's signature scheme is ML-DSA-87 (FIPS-204), so a registered key is an ML-DSA-87 key; the algorithm id the precompile returns is recorded in the `Attested` event. A stolen classical key alone, with no ML-DSA-87 key behind it, therefore cannot record an attestation. The precompile exposes `(registered, algorithmId, pubkey)` but not the key's proof-of-possession flag, which the chain enforces at registration.
+
 | | |
 | --- | --- |
 | Contract | `src/QoreWatchAttest.sol`: `attest(uint16 score, bytes32 reportHash, bytes8 code)`, event `Attested`, `attestationOf(account)` |
-| Tests | `test/QoreWatchAttest.t.sol` (Foundry, 7 tests): `forge test` |
+| Tests | `test/QoreWatchAttest.t.sol` (Foundry, 8 tests, incl. a mocked precompile accepted/refused): `forge test` |
 | Deployed (testnet) | `0x52f29cb4f18ec44acbb997b94c0776e4e35ed273`, block 10389715, deploy tx `0x14a8b49efa151586fd80ee234ceb3e981673c97679a3b6e3b7c97dd2b6967400`; see `deployments/qorechain-diana.json` |
 | Deploy | `script/deploy.ts` (`pnpm deploy:testnet`), after opening an EVM window with `pnpm window open` |
 
