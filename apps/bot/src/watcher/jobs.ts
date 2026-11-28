@@ -1,15 +1,15 @@
-import { duration, esc, fmtDate, parseCoins, qor, shortAddress } from "@qorewatch/core";
+import { duration, esc, parseCoins, qor, shortAddress } from "@qorewatch/core";
 import type { Chain } from "../chain.js";
-import type { Store } from "../db/store.js";
+import type { Chat, Store } from "../db/store.js";
 import type { Deliverer } from "../alerts/deliver.js";
 import type { Messenger } from "../telegram/messenger.js";
 import type { Logger } from "../log.js";
 import type { Alert } from "../alerts/types.js";
 import { localDate, localMinute } from "../alerts/time.js";
-import { pages } from "../links.js";
+import { explorer, pages } from "../links.js";
 import { buildDigest } from "../features/digest.js";
 import { change, fmtPrice, poolPrices } from "../features/pools.js";
-import { proposalTitle } from "../features/governance.js";
+import { clampSummary, endsIn, localTime, proposalTitle } from "../features/governance.js";
 
 export interface JobDeps {
   store: Store;
@@ -77,6 +77,16 @@ export class Jobs {
     for (const chat of this.d.store.chats()) {
       if (!filter(chat)) continue;
       if ((await this.d.deliverer.deliver(chat, alert)) === "sent") n++;
+    }
+    return n;
+  }
+
+  /** Like {@link toAll}, but the alert is built per chat (so times can be in each chat's time zone). The key stays constant, so de-duplication still works. */
+  private async toAllDynamic(build: (chat: Chat) => Alert, filter: (c: Chat) => boolean = () => true): Promise<number> {
+    let n = 0;
+    for (const chat of this.d.store.chats()) {
+      if (!filter(chat)) continue;
+      if ((await this.d.deliverer.deliver(chat, build(chat))) === "sent") n++;
     }
     return n;
   }
@@ -155,6 +165,8 @@ export class Jobs {
   async governance(): Promise<void> {
     const recent = await this.d.chain.rest.proposals(undefined, 20);
     const seeded = this.d.store.get("gov_seeded") === "1";
+    const explore = explorer(this.d.chain.cfg.explorer);
+    const notMuted = (c: Chat) => !c.muted.includes("governance");
     for (const p of recent) {
       const known = this.d.store.proposal(p.id);
       if (!seeded) {
@@ -164,28 +176,57 @@ export class Jobs {
       }
       let notified = known?.notified ?? 0;
       const voting = p.status === "PROPOSAL_STATUS_VOTING_PERIOD";
+      const ends = p.votingEndTime ? Date.parse(p.votingEndTime) : NaN;
+      const endTime = p.votingEndTime;
+      const endsSoon = endTime !== undefined && Number.isFinite(ends) && ends > this.now.getTime() && ends - this.now.getTime() < 2 * 3600_000;
+      const link: Alert["buttons"] = [[{ text: "🌐 View proposal", url: explore.proposal(p.id) }]];
+
       if (voting && !(notified & NEW)) {
-        await this.toAll(
-          {
+        await this.toAllDynamic(
+          (chat) => ({
             key: `gov:new:${p.id}`,
             category: "governance",
             level: "info",
             title: `🗳 <b>New governance proposal #${esc(p.id)}</b>`,
-            body: [proposalTitle(p), ...(p.summary ? [esc(p.summary.slice(0, 300))] : []), ...(p.votingEndTime ? [`Voting ends ${fmtDate(p.votingEndTime)}.`] : [])],
-          },
-          (c) => !c.muted.includes("governance"),
+            body: [
+              proposalTitle(p),
+              ...(p.summary ? [esc(clampSummary(p.summary))] : []),
+              ...(endTime !== undefined && Number.isFinite(ends)
+                ? [
+                    endsSoon
+                      ? `⏳ Voting ends in <b>${endsIn(endTime, this.now.getTime())}</b> — ${localTime(endTime, chat.tz)}.`
+                      : `🗳 Voting ends ${localTime(endTime, chat.tz)}.`,
+                  ]
+                : []),
+            ],
+            buttons: link,
+          }),
+          notMuted,
         );
         notified |= NEW;
+        // A proposal first seen with under 2 hours left gets one message, not a "new" and an "ends soon" in the same minute.
+        if (endsSoon) notified |= ENDING;
       }
-      const ends = p.votingEndTime ? Date.parse(p.votingEndTime) : NaN;
-      if (voting && Number.isFinite(ends) && ends - this.now.getTime() < 2 * 3600_000 && ends > this.now.getTime() && !(notified & ENDING)) {
-        await this.toAll({ key: `gov:ending:${p.id}`, category: "governance", level: "info", title: `⏳ <b>Voting on proposal #${esc(p.id)} ends in under 2 hours</b>`, body: [proposalTitle(p)] }, (c) => !c.muted.includes("governance"));
+
+      if (voting && endsSoon && !(notified & ENDING)) {
+        await this.toAllDynamic(
+          (chat) => ({
+            key: `gov:ending:${p.id}`,
+            category: "governance",
+            level: "info",
+            title: `⏳ <b>Voting on proposal #${esc(p.id)} ends in under 2 hours</b>`,
+            body: [proposalTitle(p), `Ends in <b>${endsIn(endTime!, this.now.getTime())}</b> — ${localTime(endTime!, chat.tz)}.`],
+            buttons: link,
+          }),
+          notMuted,
+        );
         notified |= ENDING;
       }
+
       const final = ["PROPOSAL_STATUS_PASSED", "PROPOSAL_STATUS_REJECTED", "PROPOSAL_STATUS_FAILED"].includes(p.status);
       if (final && known && known.status === "PROPOSAL_STATUS_VOTING_PERIOD" && !(notified & RESULT)) {
         const word = p.status === "PROPOSAL_STATUS_PASSED" ? "passed ✅" : p.status === "PROPOSAL_STATUS_REJECTED" ? "was rejected ❌" : "failed ⚠️";
-        await this.toAll({ key: `gov:result:${p.id}`, category: "governance", level: "info", title: `🗳 <b>Proposal #${esc(p.id)} ${word}</b>`, body: [proposalTitle(p)] }, (c) => !c.muted.includes("governance"));
+        await this.toAll({ key: `gov:result:${p.id}`, category: "governance", level: "info", title: `🗳 <b>Proposal #${esc(p.id)} ${word}</b>`, body: [proposalTitle(p)], buttons: link }, notMuted);
         notified |= RESULT;
       }
       this.d.store.upsertProposal(p.id, p.status, p.votingEndTime ?? null, notified);

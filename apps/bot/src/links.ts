@@ -18,4 +18,5 @@ export const explorer = (base: string) => ({
   tx: (hash: string) => `${base}/tx/${hash}`,
   address: (addr: string) => `${base}/address/${addr}`,
   block: (h: number) => `${base}/block/${h}`,
+  proposal: (id: string) => `${base}/proposals/${id}`,
 });

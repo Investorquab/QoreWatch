@@ -193,6 +193,34 @@ describe("Jobs", () => {
     expect(plain(m.sent.at(-1)!.html.split("\n")[0]!)).toBe("🗳 Proposal #40 passed ✅");
   });
 
+  it("sends one message, not two, when a proposal is first seen with under 2 hours left", async () => {
+    const { store, m, fc, jobs, setNow } = setup();
+    store.ensureChat(1, "private");
+    await jobs.governance(); // seed: nothing is open yet, so nothing is announced
+    setNow("2026-11-19T12:00:00Z");
+    // The proposal appears already in voting with 90 minutes left.
+    fc.state.proposals = [{ id: "51", status: "PROPOSAL_STATUS_VOTING_PERIOD", title: "Emergency patch", summary: "Ship the fix.", messages: [], voting_end_time: "2026-11-19T13:30:00Z" }];
+    await jobs.governance();
+    expect(m.sent).toHaveLength(1);
+    expect(plain(m.sent[0]!.html.split("\n")[0]!)).toBe("🗳 New governance proposal #51");
+    expect(m.sent[0]!.html).toMatch(/Voting ends in/);
+    // A later run must not now add a separate "ends in under 2 hours" message.
+    await jobs.governance();
+    expect(m.sent).toHaveLength(1);
+  });
+
+  it("shows voting deadlines in the chat's own time zone, with UTC in brackets", async () => {
+    const { store, m, fc, jobs, setNow } = setup();
+    store.ensureChat(1, "private");
+    store.updateChat(1, { tz: "Africa/Lagos" });
+    await jobs.governance(); // seed
+    setNow("2026-11-19T12:00:00Z");
+    fc.state.proposals = [{ id: "60", status: "PROPOSAL_STATUS_VOTING_PERIOD", title: "Raise cap", summary: "More room.", messages: [], voting_end_time: "2026-11-20T13:00:00Z" }];
+    await jobs.governance();
+    expect(m.sent[0]!.html).toMatch(/14:00/); // Lagos is UTC+1
+    expect(m.sent[0]!.html).toMatch(/\(13:00 UTC\)/);
+  });
+
   it("announces a network upgrade once, respecting the chat's network setting", async () => {
     const { store, m, fc, watcher, jobs } = setup();
     store.ensureChat(1, "private");
@@ -204,6 +232,33 @@ describe("Jobs", () => {
     await jobs.upgrade();
     expect(m.sent.map((s) => s.chatId)).toEqual([1]);
     expect(m.sent[0]!.html).toMatch(/upgrades to v3\.2\.9[\s\S]*block 10,424,000/);
+  });
+});
+
+describe("governance summaries", () => {
+  it("clamps a long summary at a word boundary, never mid-word, and marks the cut", async () => {
+    const { clampSummary } = await import("../src/features/governance.js");
+    const long =
+      "The proposal funds the Native-lane escrow module and raises the community pool tax so validators can cover the cost of the new post-quantum signature verifier across every lane for two quarters.";
+    const out = clampSummary(long, 60);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(61);
+    // The last kept token must be a whole word from the source (regression for "…the Native-lane escr").
+    const lastWord = out.replace(/…$/, "").trim().split(" ").pop()!;
+    expect(long.split(/\s+/)).toContain(lastWord);
+    expect(out).not.toContain("escr…");
+  });
+
+  it("leaves a short summary untouched", async () => {
+    const { clampSummary } = await import("../src/features/governance.js");
+    expect(clampSummary("Cut the base fee.")).toBe("Cut the base fee.");
+  });
+
+  it("formats time remaining and local deadlines", async () => {
+    const { endsIn, localTime } = await import("../src/features/governance.js");
+    expect(endsIn("2026-11-30T13:00:00Z", Date.parse("2026-11-30T10:55:00Z"))).toBe("2 h 5 min");
+    expect(localTime("2026-11-30T13:00:00Z", "UTC")).toMatch(/UTC$/);
+    expect(localTime("2026-11-30T13:00:00Z", "Africa/Lagos")).toMatch(/14:00.*\(13:00 UTC\)/);
   });
 });
 
