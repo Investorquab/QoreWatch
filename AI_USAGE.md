@@ -1,46 +1,156 @@
 # How AI was used to build QoreWatch
 
-QoreWatch was built by one developer working with **Claude Code** (Anthropic's coding agent) in a cloud session. This file says plainly who did what, so judges and users can weigh the work.
+QoreWatch was built by one developer working with **Claude** (for planning, research and
+supervision) and **Claude Code** (Anthropic's coding agent, for building). This file says
+plainly who did what, how the AI's work was checked, and where it got things wrong, so
+judges and users can weigh it. Everything here is checkable against the git history, the
+tests, [`audit.md`](audit.md) and `private/evidence/`.
 
-## The split
+Live: **https://qorewatch.185-7-81-139.sslip.io/** · Bot: **https://t.me/qorewatchbot**
 
-**The developer decided:**
+## The tools and skills
 
-- the product: a Telegram alert bot for QoreChain wallets, for the Quantum Pass track, with the first feature list (money moves, post-quantum key changes, spending windows, permissions) and the rule that the bot must be a standard, complete product rather than a demo;
-- that feasibility comes first: every feature was tested against the live testnet before the build started, and the name was chosen only after that;
-- the name and the bot, @qorewatchbot, created by the developer in BotFather;
-- ten working rules: build and test everything before it counts as done; a professional repository with many small commits and nothing private in it; a strict deploy-only handoff; deployment tested before anything is pushed; a premium landing page;
-- hosting on their own VPS, the funding of the test accounts, and every push to GitHub.
+- **Claude** — planning, feature research, reviewing Claude Code's work (a GO / FIX verdict
+  at each milestone), and writing-review.
+- **Claude Code** — the building: the core library, the bot, the web pages, the contract,
+  the deploy kit, the MCP server, the tests and the docs.
+- **Reusable skills the work ran under:**
+  - **Repo standards** — the developer's rules for a serious repo (small commits, nothing
+    private in git, `pnpm check` before every commit, evidence for every claim, the doc set).
+    Followed throughout; see the commit history and this file.
+  - **Attack-audit** — the adversarial security pass that produced [`audit.md`](audit.md)
+    (findings F-1 to F-10, each with a fix commit and a regression test or live step).
+  - **Taste design kit** — the landing page and signing pages were built against its layout,
+    copy and accessibility checks, run at 1440/1024/820/768/390 px.
+  - **Hackathon workflow** — structured the build: research and feasibility first, then
+    milestones, tests, live runs, audit, docs, submission.
+  - **Video tooling** — the 3-minute demo brief and capture list (`private/video.md`).
+
+## The workflow
+
+Each piece of work went: **plan → research and testnet spikes → build to a milestone →
+tests → live testnet run → attack audit → a supervisor review (GO / FIX) → docs**, with
+`pnpm check` (lint, types, every test, production build) green before every commit.
+
+Real examples from this repo:
+
+- **Research/spike before building.** Every proposed feature was checked against the live
+  chain and QoreX 0.4.3 first; results shaped the design (which events QoreChain indexes,
+  that failed transactions drop their events, what QoreX will and won't sign from a web page).
+  In the final push the same rule applied: before adding an on-chain PQC gate, the precompile's
+  real ABI was read from `@qorechain/evm` — which changed the design (see "mistakes", below).
+- **Milestone → tests → live.** The health check and explanations were written with tests
+  against **recorded real testnet transactions**, then confirmed against live accounts.
+- **Audit as its own pass.** The linking flow, pages and server were attacked after they
+  worked; findings F-1 to F-10 each became a fix commit plus a test or a live step
+  (for example the copied-link-code race F-1, fixed in `3455d9d` and re-tested live).
+- **Supervisor review.** Work was reviewed before it was accepted; several issues were caught
+  this way (listed under "mistakes the review caught").
+
+## What the AI did, and what the developer decided
+
+**The developer decided and owns:** the product and its feature list; that feasibility is
+proven on the live testnet before building; the name and the @qorewatchbot account; the ten
+repo rules; hosting on their own VPS; the funding of test accounts; and **every push, every
+wallet transaction and every change to the server** — each approved explicitly, one at a time.
 
 **Claude Code did, under those rules:**
 
-- **Feasibility.** Checked each proposed feature against the live chain and QoreX 0.4.3. Results shaped the design: which events QoreChain indexes, that failed transactions drop their events (so the watcher decodes transaction bodies), what QoreX lets a website request (revokes and sends) and what it keeps to itself (closing windows, session keys, key registration).
-- **Core library.** Wrote the chain readers, a decoder for every QoreChain message type, the plain-language explanations and the health check, with tests against real recorded transactions.
-- **Bot.** Wrote the storage, the 22 commands, the watcher, the detectors, the scheduled jobs, the share cards and the HTTP server. Tested them against a stand-in for the Telegram Bot API and a stand-in chain.
-- **Pages and contract.** Wrote the link, check, transaction, fix and attest pages, and the `QoreWatchAttest` contract with Foundry tests. Deployed the contract to testnet from a fresh test account.
-- **Live testing.** Ran every alert on the real testnet with funded test accounts, and drove the real QoreX extension through every page with Playwright.
-- **Landing page.** Built it with the Taste design skill as a working reference (its layout dealer, copy linter, checker and finish gate, run at 1440, 1024, 820, 768 and 390 pixels).
-- **Deploy kit.** Wrote the systemd units, the Caddy site and the release scripts. Tested them on a fresh Ubuntu 24.04 server in a container: install, a real alert, a broken release rolled back, a reboot, a restore and an upgrade.
-- **Breaking it.** Audited the linking flow, the pages and the server. Found and fixed six problems ([audit.md](audit.md)), including a copied-link-code race that was then tested live with a real transaction.
+- **Core library** (`packages/core`) — chain readers, a decoder for every QoreChain message
+  type, plain-language explanations and the health check; tested against recorded real txs.
+- **Bot** (`apps/bot`) — storage, 22 commands, the watcher, detectors, scheduled jobs, share
+  cards and the HTTP server; tested against stand-ins for the Telegram API and the chain.
+- **Pages and contract** — the link, check, tx, fix and attest pages, and `QoreWatchAttest`
+  with Foundry tests; deployed to testnet from a fresh account.
+- **Deploy kit** (`deploy/`) — systemd units, the Caddy site and release scripts; tested on a
+  fresh Ubuntu 24.04 server and on a copy of the shared server (install, a real alert, a
+  broken release rolled back, a reboot, a restore, an upgrade).
+- **The final push (competition week), after the developer lifted the deploy-only rule:**
+  - **Governance-alert polish** (`f424424`, `6a2e9c3`) — summaries no longer cut mid-word,
+    deadlines shown in each chat's own time zone, no duplicate "new + ends-soon", and one-tap
+    "mute governance" / "only results" controls; regression tests for each.
+  - **On-chain PQC gate** (`444cb27`) — `QoreWatchAttest` now calls the PQC key-status
+    precompile (`0x…0a02`) and refuses an attestation from an account with no registered
+    ML-DSA-87 key; Foundry tests mock the precompile (accepted and refused).
+  - **MCP server** (`6444512`, `apps/mcp`) — a read-only Model Context Protocol server so
+    *other people's* AI assistants can use QoreWatch's own tools (`check_address`,
+    `recent_activity`, `explain_tx`) over the same `packages/core` readers; unit-tested and
+    verified live.
+  - **Kept the site up** — diagnosed and fixed a live TLS outage (another team's deploy had
+    dropped QoreWatch's one line from the shared Caddyfile), with a graceful reload; every
+    server command shown and approved first, nothing touching the other site.
 
-## Final push (competition week)
+## How the AI's output was checked
 
-In the week before the QoreChain fest deadline the developer lifted the deploy-only restriction, so under the same evidence and review rules Claude Code could now edit code, commit, and — with explicit approval for each push, wallet transaction and server command — push to GitHub and run server commands. In that phase it also:
+- **Tests — 163 in all, green before every commit:** `packages/core` 54, `apps/bot` 92,
+  `apps/web` 6, `contracts` (Foundry) 8, `apps/mcp` 3. `pnpm check` runs lint, types, all of
+  them and the production build.
+- **Live testnet:** every alert was run against the real testnet with funded test accounts,
+  and the real QoreX extension was driven through every page. The audit cites numbered live
+  steps through step 27.
+- **Audit:** two adversarial passes to date, findings **F-1 to F-10**, each mapped to a fix
+  commit and a regression test or a live step ([`audit.md`](audit.md)); a third pass is planned
+  for the final push. The audit keeps the failures, not only the passes.
+- **Mistakes the review and the checks caught** (all confirmable in this repo / this session):
+  - **An on-chain assumption that was wrong.** The plan said to require `possessionProven == true`
+    on chain. Reading the precompile's real ABI showed `pqcKeyStatus` returns only
+    `(registered, algorithmId, pubkey)` — no possession flag on chain. The gate was corrected
+    to `registered` (QoreChain's scheme is ML-DSA-87) and the limitation written down, rather
+    than shipping a check of a field that does not exist.
+  - **A broken bundle, caught by a smoke test.** The first MCP build omitted the `createRequire`
+    shim the bot's bundler uses, so a CJS dependency (`cosmjs → ws`) crashed at startup. The
+    stdio smoke test caught it before commit; fixed by mirroring the bot's banner.
+  - **A test that didn't type-check.** A test asserted on `Tool.description.length` without
+    allowing it to be optional; `tsc` flagged it (TS18048) and it was fixed before commit.
+  - **Formatting and a test-mock error, caught by `pnpm check` / `forge`.** The contract's
+    Solidity didn't match `forge fmt`, and a first attempt used an ambiguous `vm.mockCall`
+    overload; both failed the checks and were fixed (`forge fmt`; switched to `vm.etch` mocks).
+  - Earlier in the build, the audit itself caught real bugs the AI had written (F-1 to F-10),
+    including taking the fee *granter* as the signer (F-8) and a group member being able to
+    claim a group's link code (F-9).
 
-- **Real-use polish on the governance alerts** the developer saw in their own account: summaries that cut mid-word, deadlines shown only in UTC (now in each chat's own time zone), and a "new proposal" and "ends soon" arriving in the same minute. Added one-tap "mute governance" / "only results" controls. Regression tests cover each.
-- **An on-chain post-quantum check:** made `QoreWatchAttest` call QoreChain's PQC key-status precompile (`0x…0a02`) and refuse an attestation from an account with no registered ML-DSA-87 key, with Foundry tests that mock the precompile (accepted and refused).
-- **A read-only MCP server** (`apps/mcp`): `check_address`, `recent_activity` and `explain_tx` over the [Model Context Protocol](https://modelcontextprotocol.io), built on the same `packages/core` readers so an AI assistant can use QoreWatch's own tools. It holds no keys and never writes; unit-tested, and verified live against testnet.
-- **Kept the site up:** diagnosed and fixed a live TLS outage on the shared VPS (another team's deploy had dropped QoreWatch's one line from the shared Caddyfile) with a graceful reload — every server command shown and approved first, nothing touching the other site.
+  (Examples of AI mistakes from *other* projects are deliberately left out here, because this
+  file only states what can be confirmed in this repository.)
 
-## How the AI's work was checked
+## The safety rules the AI worked under
 
-- Nothing counted as done without evidence: a passing test, an on-chain transaction, a message the bot really sent, a screenshot or a server check. [audit.md](audit.md) keeps the failures as well as the passes.
-- Every commit passed `pnpm check` (lint, types, all tests, production build) first.
-- Claims in the README, on the landing page and in the bot's own texts were checked against the code and the chain. The alert examples are real outputs from the live runs.
-- The developer reviewed progress at each milestone and set the direction: the feature list, the rules, the hosting and the account choices.
+- **No secrets read or printed.** `.claude/settings.local.json` denies reading any `.env`
+  (and the token file); the bot's real Telegram token was never seen (tests use a local
+  stand-in). The fresh testnet deployer's mnemonic was **generated straight into
+  `contracts/.env` by a script and never printed, echoed or logged**, not even partly; only
+  its public `qor1…`/`0x…` addresses were shown.
+- **Ask before anything outward.** The same settings file makes `git push`, `ssh`, `scp`,
+  deploy scripts, `cast send` and `forge script` *ask* first; the developer approved each push,
+  wallet transaction and server command, one at a time. The site fix above was applied only
+  after an explicit yes, with a backup and a rollback ready.
+- **Testnet only.** Deploy accounts are testnet-only and must never hold real funds.
 
-## What AI did not do
+## What the AI did not do, or couldn't
 
-- It held no keys of value. The test accounts are testnet-only; their recovery phrases were generated in the session's scratch space, never printed, and never committed.
-- It never saw the bot's real Telegram token. Every test used a local stand-in for the Telegram API with a fake token.
-- In the original build it did not connect to the developer's VPS or push to GitHub: deployment was a deploy-only handoff, and the push came after the deployment was confirmed. In the competition-week build phase (above) the developer lifted that restriction, so Claude now commits, pushes and runs server commands — but only with explicit, per-action approval for each push, wallet transaction and server command, and it still never reads the deployer's mnemonic, the bot token or any `.env`.
+- It held **no keys of value**; every deploy/test account is testnet-only.
+- It **never saw the bot's real Telegram token** or any mnemonic's words.
+- In the original build it did **not** connect to the VPS or push to GitHub (a deploy-only
+  handoff). In the competition-week phase it does both, but only with per-action approval.
+- It **could not enforce proof-of-possession on chain** for attestations: the precompile does
+  not expose that flag (the chain enforces it at key registration). This is stated plainly
+  rather than papered over.
+
+## The numbers
+
+- **70 commits** on `main` (4 in the competition-week final push so far), each small and
+  `pnpm check`-green.
+- **163 automated tests** across five workspaces (counts above), plus live testnet runs.
+- **10 audit findings** (F-1 to F-10), all fixed, each with a commit and a test or live step.
+- **5 workspaces:** `packages/core`, `apps/bot`, `apps/web`, `apps/mcp`, `contracts`.
+- **Time** is not tracked to the hour, so no figure is invented here; the build spanned the
+  lead-up and the competition week.
+
+## The MCP server (step 3b)
+
+`apps/mcp` is a small, read-only [Model Context Protocol](https://modelcontextprotocol.io)
+server. It gives *any* MCP client — another person's Claude Desktop or Claude Code — three of
+QoreWatch's own tools over QoreChain: `check_address` (a post-quantum health check),
+`recent_activity` (recent transactions, explained) and `explain_tx` (one transaction with risk
+flags). It runs on the same `packages/core` readers as the bot, holds no keys and never writes.
+So the AI work here is not only *how QoreWatch was built* — QoreWatch now hands its own tooling
+to other AI assistants. See [`apps/mcp/README.md`](apps/mcp/README.md).
