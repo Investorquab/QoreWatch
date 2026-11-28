@@ -1,0 +1,30 @@
+{
+  "name": "@qorewatch/mcp",
+  "version": "0.1.0",
+  "description": "QoreWatch MCP server: read-only QoreChain tools (check an address, recent activity, explain a transaction) over the Model Context Protocol.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "qorewatch-mcp": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "dev": "tsx src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@qorewatch/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

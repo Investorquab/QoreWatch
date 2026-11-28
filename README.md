@@ -197,6 +197,7 @@ flowchart LR
 - **`packages/core`** is the chain library, free of Telegram: RPC, REST and EVM readers with retries and a rate limit; a decoder for every QoreChain message type (PQC, abstract accounts, AMM, cross-VM, authz and feegrant `Any`s, CosmWasm); event parsing; plain-language explanations; the health check. Its tests run against recorded real testnet transactions.
 - **`apps/bot`** holds the watcher, detectors, jobs, storage, Telegram views, cards, attest checks and the HTTP server.
 - **`apps/web`** holds the landing page and the pages QoreX signs on (Vite, no framework). They read the chain through the bot's API, because QoreChain's REST API sends no CORS headers.
+- **`apps/mcp`** is a read-only [Model Context Protocol](https://modelcontextprotocol.io) server that gives an AI assistant QoreWatch's own tools — `check_address`, `recent_activity`, `explain_tx` — over the same `packages/core` readers. It holds no keys and never writes. See [`apps/mcp/README.md`](apps/mcp/README.md).
 - **`contracts`** is `QoreWatchAttest`, with Foundry tests.
 
 Failed native transactions drop their message events on QoreChain, so the watcher decodes transaction bodies as well as events. After an outage it catches up from where it stopped (up to `MAX_CATCHUP_BLOCKS`, about 70 minutes by default), so a restart loses no alert.
@@ -278,6 +279,7 @@ apps/
     scripts/                live testnet scenarios (fake Telegram, real chain, real QoreX)
     test/                   unit and integration tests (fake Bot API, fake chain)
   web/        landing page and the link, check, tx, fix and attest pages
+  mcp/        read-only MCP server (check_address, recent_activity, explain_tx)
 packages/
   core/       chain readers, decoder, explanations, health check (+ recorded fixtures)
 contracts/    QoreWatchAttest (Foundry) and its deploy script

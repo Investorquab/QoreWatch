@@ -23,6 +23,15 @@ QoreWatch was built by one developer working with **Claude Code** (Anthropic's c
 - **Deploy kit.** Wrote the systemd units, the Caddy site and the release scripts. Tested them on a fresh Ubuntu 24.04 server in a container: install, a real alert, a broken release rolled back, a reboot, a restore and an upgrade.
 - **Breaking it.** Audited the linking flow, the pages and the server. Found and fixed six problems ([audit.md](audit.md)), including a copied-link-code race that was then tested live with a real transaction.
 
+## Final push (competition week)
+
+In the week before the QoreChain fest deadline the developer lifted the deploy-only restriction, so under the same evidence and review rules Claude Code could now edit code, commit, and — with explicit approval for each push, wallet transaction and server command — push to GitHub and run server commands. In that phase it also:
+
+- **Real-use polish on the governance alerts** the developer saw in their own account: summaries that cut mid-word, deadlines shown only in UTC (now in each chat's own time zone), and a "new proposal" and "ends soon" arriving in the same minute. Added one-tap "mute governance" / "only results" controls. Regression tests cover each.
+- **An on-chain post-quantum check:** made `QoreWatchAttest` call QoreChain's PQC key-status precompile (`0x…0a02`) and refuse an attestation from an account with no registered ML-DSA-87 key, with Foundry tests that mock the precompile (accepted and refused).
+- **A read-only MCP server** (`apps/mcp`): `check_address`, `recent_activity` and `explain_tx` over the [Model Context Protocol](https://modelcontextprotocol.io), built on the same `packages/core` readers so an AI assistant can use QoreWatch's own tools. It holds no keys and never writes; unit-tested, and verified live against testnet.
+- **Kept the site up:** diagnosed and fixed a live TLS outage on the shared VPS (another team's deploy had dropped QoreWatch's one line from the shared Caddyfile) with a graceful reload — every server command shown and approved first, nothing touching the other site.
+
 ## How the AI's work was checked
 
 - Nothing counted as done without evidence: a passing test, an on-chain transaction, a message the bot really sent, a screenshot or a server check. [audit.md](audit.md) keeps the failures as well as the passes.
@@ -34,4 +43,4 @@ QoreWatch was built by one developer working with **Claude Code** (Anthropic's c
 
 - It held no keys of value. The test accounts are testnet-only; their recovery phrases were generated in the session's scratch space, never printed, and never committed.
 - It never saw the bot's real Telegram token. Every test used a local stand-in for the Telegram API with a fake token.
-- It did not connect to the developer's VPS or push to GitHub. Deployment is handed over with deploy-only instructions, and the push comes after the deployment is confirmed.
+- In the original build it did not connect to the developer's VPS or push to GitHub: deployment was a deploy-only handoff, and the push came after the deployment was confirmed. In the competition-week build phase (above) the developer lifted that restriction, so Claude now commits, pushes and runs server commands — but only with explicit, per-action approval for each push, wallet transaction and server command, and it still never reads the deployer's mnemonic, the bot token or any `.env`.
