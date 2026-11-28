@@ -8,7 +8,7 @@
 | --- | --- |
 | Contract | `src/QoreWatchAttest.sol`: `attest(uint16 score, bytes32 reportHash, bytes8 code)`, event `Attested`, `attestationOf(account)` |
 | Tests | `test/QoreWatchAttest.t.sol` (Foundry, 8 tests, incl. a mocked precompile accepted/refused): `forge test` |
-| Deployed (testnet) | `0x52f29cb4f18ec44acbb997b94c0776e4e35ed273`, block 10389715, deploy tx `0x14a8b49efa151586fd80ee234ceb3e981673c97679a3b6e3b7c97dd2b6967400`; see `deployments/qorechain-diana.json` |
+| Deployed (testnet) | `0x146fb0be38c725bd1ebef37c23910c469d2af9ef`, block 10914851, deploy tx `0x980b9a09ef6b48ef3ff524e9b620769f52d6d3a7e6ac4e26724f0ae0cfe26e18`; see `deployments/qorechain-diana.json`. Previous deployment (before the PQC gate): `0x52f29cb4f18ec44acbb997b94c0776e4e35ed273`, block 10389715 — redeploying reset on-chain state (28 Nov 2026) |
 | Deploy | `script/deploy.ts` (`pnpm deploy:testnet`), after opening an EVM window with `pnpm window open` |
 
 ## Scaffolded with create-qorechain-dapp
