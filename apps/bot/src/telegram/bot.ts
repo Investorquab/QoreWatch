@@ -5,7 +5,7 @@ import type { Store, Chat, ChatType } from "../db/store.js";
 import { LIMITS } from "../db/store.js";
 import type { Chain } from "../chain.js";
 import type { Logger } from "../log.js";
-import { CATEGORIES } from "../alerts/types.js";
+import { CATEGORIES, setGovMode } from "../alerts/types.js";
 import type { Button } from "../alerts/types.js";
 import { clock, parseClock, resolveTimeZone } from "../alerts/time.js";
 import { pages } from "../links.js";
@@ -362,10 +362,17 @@ export function createBot(deps: BotDeps): { bot: Bot; messenger: Messenger } {
       const a = args(ctx).toLowerCase();
       if (!a || !(CATEGORIES as readonly string[]).includes(a)) return reply(ctx, muteMenu("chat", chatOf(ctx).muted));
       if (!(await canEdit(ctx))) return;
-      const muted = new Set(chatOf(ctx).muted);
-      if (cat) muted.add(a);
-      else muted.delete(a);
-      store.updateChat(ctx.chat.id, { muted: [...muted] });
+      let next: string[];
+      if (a === "governance") {
+        // Unmuting governance clears "results only" too, so /settings stays the single source of truth.
+        next = setGovMode(chatOf(ctx).muted, cat ? "muted" : "all");
+      } else {
+        const muted = new Set(chatOf(ctx).muted);
+        if (cat) muted.add(a);
+        else muted.delete(a);
+        next = [...muted];
+      }
+      store.updateChat(ctx.chat.id, { muted: next });
       await ctx.reply(`${cat ? "🔕 Muted" : "🔔 Unmuted"} ${a}.`);
     });
   }
@@ -588,11 +595,18 @@ export function createBot(deps: BotDeps): { bot: Bot; messenger: Messenger } {
           if (sub === "mute") {
             const cat = CATEGORIES[Number(rest[0])];
             if (!cat) return;
-            const muted = new Set(chat.muted);
-            if (muted.has(cat)) muted.delete(cat);
-            else muted.add(cat);
-            store.updateChat(chatId, { muted: [...muted] });
-            return edit(ctx, muteMenu("chat", [...muted]));
+            let next: string[];
+            if (cat === "governance") {
+              // The category toggle flips between fully on and fully muted; "results only" is set from an alert.
+              next = setGovMode(chat.muted, chat.muted.includes("governance") ? "all" : "muted");
+            } else {
+              const muted = new Set(chat.muted);
+              if (muted.has(cat)) muted.delete(cat);
+              else muted.add(cat);
+              next = [...muted];
+            }
+            store.updateChat(chatId, { muted: next });
+            return edit(ctx, muteMenu("chat", next));
           }
           if (sub === "pause") {
             store.updateChat(chatId, { paused: !chat.paused });
@@ -622,6 +636,15 @@ export function createBot(deps: BotDeps): { bot: Bot; messenger: Messenger } {
             return edit(ctx, { html: "🗑 Done. Everything about this chat is deleted. /start to begin again." });
           }
           return edit(ctx, { html: "Nothing was deleted." });
+        case "gov": {
+          // One-tap controls on a governance alert: mute everything, or keep results only.
+          if (!(await canEdit(ctx))) return void (await answer());
+          const mode = sub === "only" ? "results" : "muted";
+          store.updateChat(chatId, { muted: setGovMode(chat.muted, mode) });
+          await answer(mode === "results" ? "📊 You'll now get governance results only. /settings to change it." : "🔕 Governance alerts muted. /settings to turn them back on.");
+          await ctx.editMessageReplyMarkup().catch(() => undefined);
+          return;
+        }
         default:
           return void (await answer());
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plain } from "@qorewatch/core";
+import { GOV_UPDATES } from "../src/alerts/types.js";
 import { Store } from "../src/db/store.js";
 import { Deliverer } from "../src/alerts/deliver.js";
 import { Watcher } from "../src/watcher/watcher.js";
@@ -221,6 +222,24 @@ describe("Jobs", () => {
     expect(m.sent[0]!.html).toMatch(/\(13:00 UTC\)/);
   });
 
+  it("'only results' chats get results but not new/ends-soon; fully muted chats get nothing", async () => {
+    const { store, m, fc, jobs, setNow } = setup();
+    store.ensureChat(1, "private"); // everything
+    store.ensureChat(2, "private");
+    store.updateChat(2, { muted: [GOV_UPDATES] }); // only results
+    store.ensureChat(3, "private");
+    store.updateChat(3, { muted: ["governance"] }); // nothing
+    await jobs.governance(); // seed
+    setNow("2026-11-19T12:00:00Z");
+    fc.state.proposals = [{ id: "70", status: "PROPOSAL_STATUS_VOTING_PERIOD", title: "T", summary: "s", messages: [], voting_end_time: "2026-11-19T20:00:00Z" }];
+    await jobs.governance(); // "new proposal"
+    expect(m.sent.map((s) => s.chatId)).toEqual([1]);
+    m.sent.length = 0;
+    fc.state.proposals[0] = { ...(fc.state.proposals[0] as object), status: "PROPOSAL_STATUS_PASSED" };
+    await jobs.governance(); // result
+    expect(m.sent.map((s) => s.chatId).sort((a, b) => a - b)).toEqual([1, 2]);
+  });
+
   it("announces a network upgrade once, respecting the chat's network setting", async () => {
     const { store, m, fc, watcher, jobs } = setup();
     store.ensureChat(1, "private");
@@ -259,6 +278,19 @@ describe("governance summaries", () => {
     expect(endsIn("2026-11-30T13:00:00Z", Date.parse("2026-11-30T10:55:00Z"))).toBe("2 h 5 min");
     expect(localTime("2026-11-30T13:00:00Z", "UTC")).toMatch(/UTC$/);
     expect(localTime("2026-11-30T13:00:00Z", "Africa/Lagos")).toMatch(/14:00.*\(13:00 UTC\)/);
+  });
+});
+
+describe("governance mute modes", () => {
+  it("normalises a chat's muted list for each governance mode", async () => {
+    const { setGovMode, mutedLabel } = await import("../src/alerts/types.js");
+    expect(setGovMode([], "muted")).toEqual(["governance"]);
+    expect(setGovMode([], "results")).toEqual([GOV_UPDATES]);
+    expect(setGovMode(["governance", "money"], "all")).toEqual(["money"]);
+    expect(setGovMode(["money", GOV_UPDATES], "muted")).toEqual(["money", "governance"]);
+    expect(setGovMode(["governance", GOV_UPDATES, "money"], "results")).toEqual(["money", GOV_UPDATES]);
+    expect(mutedLabel(GOV_UPDATES)).toMatch(/results only/i);
+    expect(mutedLabel("money")).toBe("Money in and out");
   });
 });
 

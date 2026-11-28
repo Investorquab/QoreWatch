@@ -1,6 +1,6 @@
 import { esc, formatUnits, plain, shortAddress, STATUS_LABEL, type Coin, type HealthReport, type Tokens } from "@qorewatch/core";
 import type { Button } from "../alerts/types.js";
-import { CATEGORIES, CATEGORY_LABEL } from "../alerts/types.js";
+import { CATEGORIES, CATEGORY_LABEL, mutedLabel } from "../alerts/types.js";
 import { clock } from "../alerts/time.js";
 import type { Chat, Watch } from "../db/store.js";
 import { pages } from "../links.js";
@@ -99,7 +99,7 @@ export function watchList(watches: Watch[], chat: Chat): View {
 }
 
 export function watchDetail(w: Watch): View {
-  const muted = w.muted.length ? w.muted.map((c) => CATEGORY_LABEL[c as keyof typeof CATEGORY_LABEL] ?? c).join(", ") : "none";
+  const muted = w.muted.length ? w.muted.map(mutedLabel).join(", ") : "none";
   return {
     html: [
       addrLine(w),
@@ -149,7 +149,7 @@ export function settings(chat: Chat): View {
       `Quiet hours: <b>${quiet}</b> (security warnings still come through)`,
       `Daily digest: <b>${digest}</b>`,
       `Network notices: <b>${chat.networkAlerts ? "on" : "off"}</b>`,
-      `Muted categories: <b>${chat.muted.length ? esc(chat.muted.map((c) => CATEGORY_LABEL[c as keyof typeof CATEGORY_LABEL] ?? c).join(", ")) : "none"}</b>`,
+      `Muted categories: <b>${chat.muted.length ? esc(chat.muted.map(mutedLabel).join(", ")) : "none"}</b>`,
       `Alerts: <b>${chat.paused ? "paused" : "on"}</b>`,
     ].join("\n"),
     buttons: [

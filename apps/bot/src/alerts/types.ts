@@ -19,6 +19,29 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   pools: "Pool price alerts",
 };
 
+/**
+ * A pseudo-mute token stored in a chat's `muted` list. With it, a chat still gets governance
+ * *results* (passed/rejected/failed) but not "new proposal" or "ends soon" alerts — the
+ * "Only results" one-tap choice on a governance alert. Full "governance" mute hides everything.
+ */
+export const GOV_UPDATES = "governance:updates";
+
+export type GovMode = "all" | "results" | "muted";
+
+/** Return a chat's `muted` list set to one governance mode, clearing any previous governance tokens. */
+export function setGovMode(muted: string[], mode: GovMode): string[] {
+  const next = muted.filter((c) => c !== "governance" && c !== GOV_UPDATES);
+  if (mode === "muted") next.push("governance");
+  else if (mode === "results") next.push(GOV_UPDATES);
+  return next;
+}
+
+/** The friendly label for a stored mute token: a category, or the governance "results only" pseudo-token. */
+export function mutedLabel(c: string): string {
+  if (c === GOV_UPDATES) return "Governance (results only)";
+  return CATEGORY_LABEL[c as Category] ?? c;
+}
+
 export type Level = "critical" | "warning" | "info";
 
 export interface Button {

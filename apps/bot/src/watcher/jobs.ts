@@ -5,6 +5,7 @@ import type { Deliverer } from "../alerts/deliver.js";
 import type { Messenger } from "../telegram/messenger.js";
 import type { Logger } from "../log.js";
 import type { Alert } from "../alerts/types.js";
+import { GOV_UPDATES } from "../alerts/types.js";
 import { localDate, localMinute } from "../alerts/time.js";
 import { explorer, pages } from "../links.js";
 import { buildDigest } from "../features/digest.js";
@@ -167,6 +168,8 @@ export class Jobs {
     const seeded = this.d.store.get("gov_seeded") === "1";
     const explore = explorer(this.d.chain.cfg.explorer);
     const notMuted = (c: Chat) => !c.muted.includes("governance");
+    // "Only results" chats still get results, but not "new" or "ends soon".
+    const wantsUpdates = (c: Chat) => notMuted(c) && !c.muted.includes(GOV_UPDATES);
     for (const p of recent) {
       const known = this.d.store.proposal(p.id);
       if (!seeded) {
@@ -179,7 +182,11 @@ export class Jobs {
       const ends = p.votingEndTime ? Date.parse(p.votingEndTime) : NaN;
       const endTime = p.votingEndTime;
       const endsSoon = endTime !== undefined && Number.isFinite(ends) && ends > this.now.getTime() && ends - this.now.getTime() < 2 * 3600_000;
-      const link: Alert["buttons"] = [[{ text: "🌐 View proposal", url: explore.proposal(p.id) }]];
+      const viewRow = { text: "🌐 View proposal", url: explore.proposal(p.id) };
+      const muteRow = { text: "🔕 Mute governance", data: "gov:mute" };
+      // On "new"/"ends soon": offer both mute and the softer "only results". On a result: just mute.
+      const controls: Alert["buttons"] = [[viewRow], [muteRow, { text: "📊 Only results", data: "gov:only" }]];
+      const resultButtons: Alert["buttons"] = [[viewRow], [muteRow]];
 
       if (voting && !(notified & NEW)) {
         await this.toAllDynamic(
@@ -199,9 +206,9 @@ export class Jobs {
                   ]
                 : []),
             ],
-            buttons: link,
+            buttons: controls,
           }),
-          notMuted,
+          wantsUpdates,
         );
         notified |= NEW;
         // A proposal first seen with under 2 hours left gets one message, not a "new" and an "ends soon" in the same minute.
@@ -216,9 +223,9 @@ export class Jobs {
             level: "info",
             title: `⏳ <b>Voting on proposal #${esc(p.id)} ends in under 2 hours</b>`,
             body: [proposalTitle(p), `Ends in <b>${endsIn(endTime!, this.now.getTime())}</b> — ${localTime(endTime!, chat.tz)}.`],
-            buttons: link,
+            buttons: controls,
           }),
-          notMuted,
+          wantsUpdates,
         );
         notified |= ENDING;
       }
@@ -226,7 +233,7 @@ export class Jobs {
       const final = ["PROPOSAL_STATUS_PASSED", "PROPOSAL_STATUS_REJECTED", "PROPOSAL_STATUS_FAILED"].includes(p.status);
       if (final && known && known.status === "PROPOSAL_STATUS_VOTING_PERIOD" && !(notified & RESULT)) {
         const word = p.status === "PROPOSAL_STATUS_PASSED" ? "passed ✅" : p.status === "PROPOSAL_STATUS_REJECTED" ? "was rejected ❌" : "failed ⚠️";
-        await this.toAll({ key: `gov:result:${p.id}`, category: "governance", level: "info", title: `🗳 <b>Proposal #${esc(p.id)} ${word}</b>`, body: [proposalTitle(p)], buttons: link }, notMuted);
+        await this.toAll({ key: `gov:result:${p.id}`, category: "governance", level: "info", title: `🗳 <b>Proposal #${esc(p.id)} ${word}</b>`, body: [proposalTitle(p)], buttons: resultButtons }, notMuted);
         notified |= RESULT;
       }
       this.d.store.upsertProposal(p.id, p.status, p.votingEndTime ?? null, notified);
