@@ -10,6 +10,7 @@
 import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx.js";
 import { MsgRevoke } from "cosmjs-types/cosmos/authz/v1beta1/tx.js";
 import { MsgRevokeAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/tx.js";
+import { connectQorex, getQorexNative, isQorexRejection, qorexSignAndBroadcast, validateQorexRequest, type QorexMessage, type QorexNativeProvider } from "@qorechain/wallet-adapter";
 import { encodeFunctionData, parseAbi, type Hex } from "viem";
 
 export const CHAIN_ID = "qorechain-diana";
@@ -53,6 +54,7 @@ export interface Account {
 
 const asError = (e: unknown): WalletError => {
   if (e instanceof WalletError) return e;
+  if (isQorexRejection(e)) return new WalletError("REJECTED", "You cancelled the request in QoreX.");
   const m = String((e as { message?: unknown })?.message ?? e).replace(/^QoreX:\s*/, "");
   if (/reject|denied|cancel/i.test(m)) return new WalletError("REJECTED", "You cancelled the request in QoreX.");
   if (/does not match the active network|unsupported chain/i.test(m)) return new WalletError("WRONG_NETWORK", "QoreX is on mainnet. Switch it to testnet (diana) and try again.");
@@ -68,13 +70,16 @@ export async function wallet(timeoutMs = 2000): Promise<Qorex> {
   throw new WalletError("NOT_INSTALLED", "QoreX is not installed in this browser.");
 }
 
+/** QoreX's native provider as the @qorechain/wallet-adapter kit types it (same injected object). */
+const nativeProvider = (q: Qorex): QorexNativeProvider => getQorexNative() ?? (q.native as unknown as QorexNativeProvider);
+
 /** Ask QoreX to connect this site and return the active account. */
 export async function connect(): Promise<Account> {
   const q = await wallet();
   try {
     const chain = (await q.evm.request({ method: "eth_chainId" })) as string;
     if (chain !== EVM_CHAIN_HEX) throw new WalletError("WRONG_NETWORK", "QoreX is on mainnet. QoreWatch runs on QoreChain testnet: switch QoreX to testnet (diana).");
-    await q.native.enable(CHAIN_ID);
+    await connectQorex({ chainId: CHAIN_ID, provider: nativeProvider(q) });
     const accounts = (await q.evm.request({ method: "eth_requestAccounts" })) as string[];
     const key = await q.native.getKey(CHAIN_ID);
     return { qor: key.bech32Address, evm: (accounts[0] ?? "").toLowerCase(), kind: key.algo === "ethsecp256k1" ? "ethereum" : "main" };
@@ -92,10 +97,16 @@ export function txHashOf(r: unknown): string {
   return String(o.transactionHash ?? o.txhash ?? o.hash ?? "");
 }
 
-async function broadcast(messages: { typeUrl: string; value: Uint8Array }[], memo: string, gasLimit: number): Promise<string> {
+async function broadcast(messages: QorexMessage[], memo: string, gasLimit: number): Promise<string> {
   const q = await wallet();
   try {
-    return txHashOf(await q.native.signAndBroadcast({ chainId: CHAIN_ID, messages, memo, gasLimit: String(gasLimit) }));
+    // Sign and broadcast through the @qorechain/wallet-adapter kit: it validates the request
+    // (message count, memo and gas-limit bounds) and drives the same QoreX provider, which signs
+    // with the account's hybrid secp256k1 + ML-DSA-87 key.
+    const req = validateQorexRequest({ chainId: CHAIN_ID, messages, memo, gasLimit });
+    const res = await qorexSignAndBroadcast({ ...req, provider: nativeProvider(q) });
+    if (res.code !== 0) throw new WalletError("FAILED", `The chain refused the transaction (code ${res.code}).`);
+    return res.txHash;
   } catch (e) {
     throw asError(e);
   }

@@ -2,8 +2,16 @@
 import { describe, expect, it } from "vitest";
 import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx.js";
 import { decodeFunctionData } from "viem";
-import { approveZero, ATTEST, attestData, ERC20, txHashOf, WalletError, walletHelp } from "../src/qorex.js";
+import { approveZero, ATTEST, attestData, ERC20, selfSend, txHashOf, WalletError, walletHelp } from "../src/qorex.js";
 import { esc, qor, duration } from "../src/ui.js";
+
+/** A minimal stand-in for the injected QoreX provider, enough for the wallet-adapter path. */
+function fakeQorex(signAndBroadcast: (req: { memo?: string; messages: { typeUrl: string; value: unknown }[] }) => Promise<{ txHash: string; code: number }>) {
+  (window as unknown as { qorex: unknown }).qorex = {
+    native: { capabilities: ["signAndBroadcast"], enable: async () => {}, getKey: async () => ({ algo: "secp256k1", bech32Address: "qor1self" }), signAndBroadcast },
+    evm: { request: async () => "0x2648" },
+  };
+}
 
 describe("QoreX helpers", () => {
   it("reads a transaction hash from QoreX's answer and surfaces chain refusals", () => {
@@ -23,6 +31,24 @@ describe("QoreX helpers", () => {
   it("encodes a 1 uqor self-send the way the link page sends it", () => {
     const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: "qor1x", toAddress: "qor1x", amount: [{ denom: "uqor", amount: "1" }] })).finish();
     expect(MsgSend.decode(value)).toMatchObject({ fromAddress: "qor1x", toAddress: "qor1x", amount: [{ denom: "uqor", amount: "1" }] });
+  });
+
+  it("signs a self-send through the @qorechain/wallet-adapter QoreX path and returns the hash", async () => {
+    const sent: { memo?: string; messages: { typeUrl: string; value: unknown }[] }[] = [];
+    fakeQorex(async (req) => {
+      sent.push(req);
+      return { txHash: "TX123", code: 0 };
+    });
+    const hash = await selfSend({ qor: "qor1self", evm: "0x", kind: "main" }, "QoreWatch link WXYZ2345");
+    expect(hash).toBe("TX123");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.memo).toBe("QoreWatch link WXYZ2345");
+    expect(sent[0]!.messages[0]!.typeUrl).toBe("/cosmos.bank.v1beta1.MsgSend");
+  });
+
+  it("surfaces a chain refusal (code != 0) from the adapter as an error", async () => {
+    fakeQorex(async () => ({ txHash: "", code: 11 }));
+    await expect(selfSend({ qor: "qor1self", evm: "0x", kind: "main" }, "QoreWatch link WXYZ2345")).rejects.toThrow(/code 11/);
   });
 
   it("gives human help for wallet errors, never echoing markup", () => {

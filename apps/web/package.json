@@ -15,6 +15,7 @@
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource/dm-mono": "^5.3.0",
     "@fontsource/gabarito": "^5.3.0",
+    "@qorechain/wallet-adapter": "0.6.0",
     "cosmjs-types": "^0.10.1",
     "viem": "^2.58.1"
   },
