@@ -6,6 +6,7 @@ export * from "./evm.js";
 export * from "./explain.js";
 export * from "./handles.js";
 export * from "./health.js";
+export * from "./hybrid.js";
 export * from "./http.js";
 export * from "./modules.js";
 export * from "./network.js";

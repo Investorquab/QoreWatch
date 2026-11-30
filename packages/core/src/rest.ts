@@ -12,6 +12,8 @@ export interface PqcAccount {
   migrating?: boolean;
   /** Where the classical half of the hybrid key comes from (e.g. auth_account). */
   classicalKeySource?: string;
+  /** The registered post-quantum public key, base64 (ML-DSA-87). Used to verify signatures. */
+  publicKeyB64?: string;
 }
 
 /** The account's EVM authorisation window (one per account). */
@@ -135,6 +137,7 @@ export class Rest {
         possession_proven?: boolean;
         migration_public_key?: string | null;
         classical_key_source?: string;
+        public_key?: string;
       };
     }>(`/qorechain/pqc/v1/account/${address}`);
     if (!r?.found || !r.account) return { found: false };
@@ -147,6 +150,7 @@ export class Rest {
       possessionProven: !!a.possession_proven,
       migrating: !!a.migration_public_key,
       ...(a.classical_key_source ? { classicalKeySource: a.classical_key_source } : {}),
+      ...(a.public_key ? { publicKeyB64: a.public_key } : {}),
     };
   }
 

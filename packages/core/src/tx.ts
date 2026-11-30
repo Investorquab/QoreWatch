@@ -43,6 +43,8 @@ export interface TxRecord {
   events: ChainEvent[];
   /** Every qor1 address the transaction touches (signer, senders, recipients, granters…). */
   addresses: string[];
+  /** The raw transaction bytes (base64), kept so a link can independently verify its signature. */
+  rawTx?: string;
 }
 
 export interface RawTx {
@@ -109,6 +111,7 @@ export async function buildTx(raw: RawTx): Promise<TxRecord> {
     ...(evmTx && evmTx.kind === "evm_tx" ? { evmHash: evmTx.hash } : {}),
     events,
     addresses: [...addrs],
+    rawTx: raw.tx,
   };
 }
 

@@ -1,4 +1,4 @@
-import { buildTx, qorToEvm, evmToQor, isAccount, type TokenLog, type TxRecord } from "@qorewatch/core";
+import { buildTx, qorToEvm, evmToQor, isAccount, verifyHybridSignature, type HybridCheck, type TokenLog, type TxRecord } from "@qorewatch/core";
 import type { Chain } from "../chain.js";
 import type { Store, Watch } from "../db/store.js";
 import type { Deliverer } from "../alerts/deliver.js";
@@ -114,9 +114,26 @@ export class Watcher {
     }
   }
 
+  /**
+   * Independently verify a link transaction's ML-DSA-87 signature against the signer's registered
+   * post-quantum key (L-1). Returns undefined — fall back to the chain's own check — when the raw
+   * bytes, the signer or the registered key are missing, or a lookup fails. Never throws.
+   */
+  private async verifyLinkSignature(tx: TxRecord): Promise<HybridCheck | undefined> {
+    if (!tx.rawTx || !tx.signer) return undefined;
+    try {
+      const acc = await this.d.chain.rest.pqcAccount(tx.signer);
+      if (!acc.found || !acc.publicKeyB64) return undefined;
+      return verifyHybridSignature(tx.rawTx, acc.publicKeyB64, this.d.chain.cfg.chainId);
+    } catch (e) {
+      this.d.log.warn("could not verify a link signature", { error: (e as Error).message });
+      return undefined;
+    }
+  }
+
   async processTx(tx: TxRecord, watched = this.d.store.watchedAddresses(), height = tx.height): Promise<void> {
     if (tx.memo.includes("QoreWatch link")) {
-      const r = await handleLinkTx(tx, this.d.store, this.d.messenger, this.d.publicUrl);
+      const r = await handleLinkTx(tx, this.d.store, this.d.messenger, this.d.publicUrl, (t) => this.verifyLinkSignature(t));
       if (r.linked) watched.add(r.address);
       this.d.log.info("link transaction", { outcome: r.linked ? "linked" : r.reason });
     }

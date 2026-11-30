@@ -165,6 +165,9 @@ importers:
       '@qorechain/evm':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.1(typescript@5.9.3)(zod@4.6.7))
+      '@qorechain/pqc':
+        specifier: 0.2.3
+        version: 0.2.3
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.1(typescript@5.9.3)(zod@4.6.7))

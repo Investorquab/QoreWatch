@@ -106,6 +106,40 @@ describe("QoreWatch bot over the Telegram Bot API", () => {
     expect(await handleLinkTx({ ...tx, memo: LINK_MEMO(code2), hybridSigned: false }, store, messenger, "x")).toMatchObject({ reason: "not_hybrid" });
   });
 
+  it("refuses a link whose post-quantum signature does not match the signer's registered key (L-1)", async () => {
+    await say("/link");
+    const code = /QoreWatch link ([A-Z0-9]{8})/.exec(lastText())![1]!;
+    const [raw] = txFixture("bank_send");
+    const tx = await buildTx({ tx: raw!.tx, result: raw!.tx_result as never, height: raw!.height, time: raw!.time, hash: raw!.hash });
+    store.claimCode(code, tx.signer!);
+    // A verifier that proves the signature is not the registered key's → the link is refused and the code is not spent.
+    const outcome = await handleLinkTx({ ...tx, memo: LINK_MEMO(code) }, store, messenger, "https://qorewatch.test", async () => ({ verified: false, reason: "bad_signature" }));
+    expect(outcome).toMatchObject({ linked: false, reason: "sig_unverified" });
+    expect(store.watch(USER, tx.signer!)).toBeUndefined();
+    expect(store.codeInfo(code)).toMatchObject({ usedAt: null });
+  });
+
+  it("links and says the signature was independently verified when it matches the registered key", async () => {
+    await say("/link");
+    const code = /QoreWatch link ([A-Z0-9]{8})/.exec(lastText())![1]!;
+    const [raw] = txFixture("bank_send");
+    const tx = await buildTx({ tx: raw!.tx, result: raw!.tx_result as never, height: raw!.height, time: raw!.time, hash: raw!.hash });
+    store.claimCode(code, tx.signer!);
+    const outcome = await handleLinkTx({ ...tx, memo: LINK_MEMO(code) }, store, messenger, "https://qorewatch.test", async () => ({ verified: true, algorithmId: 1, version: "v2" }));
+    expect(outcome).toMatchObject({ linked: true, address: tx.signer });
+    expect(lastText()).toMatch(/verified that signature against your registered key/);
+  });
+
+  it("still links when the signature could not be independently checked (falls back to the chain's verification)", async () => {
+    await say("/link");
+    const code = /QoreWatch link ([A-Z0-9]{8})/.exec(lastText())![1]!;
+    const [raw] = txFixture("bank_send");
+    const tx = await buildTx({ tx: raw!.tx, result: raw!.tx_result as never, height: raw!.height, time: raw!.time, hash: raw!.hash });
+    store.claimCode(code, tx.signer!);
+    const outcome = await handleLinkTx({ ...tx, memo: LINK_MEMO(code) }, store, messenger, "https://qorewatch.test", async () => undefined);
+    expect(outcome).toMatchObject({ linked: true, address: tx.signer });
+  });
+
   it("watches an address with a label, a 0x address and a verified @handle", async () => {
     await say(`/watch ${ME} Treasury`);
     expect(store.watch(USER, ME)).toMatchObject({ label: "Treasury", owned: false });
