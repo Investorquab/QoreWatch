@@ -4,8 +4,9 @@
 #
 #   bash server-release.sh /tmp/qorewatch-<commit>.tar.gz [--env /tmp/qorewatch-bot.env]
 #
-# --env installs the uploaded .env as /etc/qorewatch/bot.env (root only, mode 600) and
-# deletes the upload. Without it the existing bot.env is kept.
+# --env installs the uploaded .env as /etc/qorewatch/bot.env (root only, mode 600), deletes the
+# upload and removes the private directory ship.sh created for it. Without it the existing
+# bot.env is kept.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
@@ -30,6 +31,12 @@ if [[ -n "$ENV_UPLOAD" ]]; then
   say "installing the bot settings as $QW_ETC/bot.env (root only)"
   install -m 600 -o root -g root "$ENV_UPLOAD" "$QW_ETC/bot.env"
   shred -u "$ENV_UPLOAD" 2>/dev/null || rm -f "$ENV_UPLOAD"
+  # Remove the per-upload private directory ship.sh made (now empty). Only ever a mktemp dir
+  # named /tmp/qorewatch-bot.* — never a shared directory like /tmp itself.
+  ENV_DIR="$(dirname "$ENV_UPLOAD")"
+  case "$(basename "$ENV_DIR")" in
+    qorewatch-bot.*) rmdir "$ENV_DIR" 2>/dev/null || true ;;
+  esac
 fi
 [[ -f "$QW_ETC/bot.env" ]] || die "$QW_ETC/bot.env is missing: upload it with ship.sh --env and pass --env here"
 chown root:root "$QW_ETC/bot.env"; chmod 600 "$QW_ETC/bot.env"

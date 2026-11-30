@@ -8,7 +8,7 @@ One Debian or Ubuntu server runs everything: the bot, the chain watcher and the 
 - A domain (or subdomain) whose DNS `A` record points to the server. Caddy gets the HTTPS certificate for it by itself. No domain yet? `<server-ip>.sslip.io` works as one.
 - Your bot token from @BotFather, and `apps/bot/.env` filled in on **your** computer (start from `apps/bot/.env.example`). Set `PUBLIC_URL=https://your.domain`.
 
-The token never goes into git, a chat or a ticket. `ship.sh` uploads the `.env` straight to the server, where it becomes a root-only file.
+The token never goes into git, a chat or a ticket. `ship.sh` uploads the `.env` straight into a directory the server makes fresh for that one upload (`mktemp -d`, mode 0700, an unpredictable name — never a fixed path a neighbour on a shared box could pre-create or read), where it becomes a root-only file. `ship.sh` prints the exact `--env …` path to pass to `server-release.sh`, which installs the file as the root-only `bot.env` and then removes that directory.
 
 ## Layout on the server
 
@@ -33,7 +33,7 @@ On your computer, from the repository, with the code committed:
 deploy/scripts/ship.sh user@server --env apps/bot/.env
 ```
 
-It uploads the committed version (`git archive`, so `private/`, `.env` files and anything uncommitted never leave your computer) and the `.env` to `/tmp` on the server, readable only by you. It refuses a commit that tracks anything secret-looking. Then on the server:
+It uploads the committed version (`git archive`, so `private/`, `.env` files and anything uncommitted never leave your computer) as a `/tmp` tarball, and the `.env` into a private per-upload directory, both readable only by you. It refuses a commit that tracks anything secret-looking, and prints the exact next commands — including the `--env …` path it chose. Then on the server:
 
 ```bash
 tar -xzf /tmp/qorewatch-<commit>.tar.gz -C /tmp
@@ -44,7 +44,8 @@ sudo bash /tmp/qorewatch-<commit>/deploy/scripts/server-setup.sh --domain your.d
 ```
 
 ```bash
-sudo bash /tmp/qorewatch-<commit>/deploy/scripts/server-release.sh /tmp/qorewatch-<commit>.tar.gz --env /tmp/qorewatch-bot.env
+# use the exact --env path ship.sh printed (a fresh /tmp/qorewatch-bot.XXXXXXXX/bot.env)
+sudo bash /tmp/qorewatch-<commit>/deploy/scripts/server-release.sh /tmp/qorewatch-<commit>.tar.gz --env /tmp/qorewatch-bot.XXXXXXXX/bot.env
 ```
 
 ```bash
@@ -52,7 +53,7 @@ sudo bash /opt/qorewatch/current/deploy/scripts/verify.sh
 ```
 
 - **`server-setup.sh`** (once; safe to run again) uses the system node if it is 22.13 or newer and otherwise installs a private, checksum-verified Node 22 for QoreWatch only. It installs Caddy from its official repository if missing, creates the user and folders, installs the systemd units and adds the Caddy site. It does not touch the firewall, SSH, other sites or apps, or the system node, npm and pnpm. It stops without changing anything if another web server holds ports 80 or 443, if the bot's port is taken, or if the domain is already a site.
-- **`server-release.sh`** installs `bot.env` (and deletes the upload), builds the release as the `qorewatch` user, backs up the database, switches `current`, restarts and waits for `/healthz`. If the new release does not come up, it switches back to the previous one and exits with an error.
+- **`server-release.sh`** installs `bot.env` (then shreds the upload and removes its private directory), builds the release as the `qorewatch` user, backs up the database, switches `current`, restarts and waits for `/healthz`. If the new release does not come up, it switches back to the previous one and exits with an error.
 - **`verify.sh`** prints PASS or FAIL for 25 points: service, node version, user, secrets' permissions, no `.env` or `private/` in the release, the bot listening on 127.0.0.1 only, health, every page over HTTPS, security headers, the HTTP to HTTPS redirect, the database and the latest backup. It never prints a secret.
 
 On a first deploy the backup line fails until the first backup exists; make one with `sudo systemctl start qorewatch-backup`.
