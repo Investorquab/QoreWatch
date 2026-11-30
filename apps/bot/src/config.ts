@@ -24,6 +24,8 @@ export interface Config {
   logLevel: "debug" | "info" | "warn" | "error";
   /** The QoreWatch attest contract (EVM address), once deployed. */
   attestContract?: string;
+  /** Seed (base64, 32 bytes) for the bot's QoreSign key that signs /check reports. Never logged. */
+  qoresignSeed?: string;
 }
 
 export class ConfigError extends Error {}
@@ -51,6 +53,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const level = (env.LOG_LEVEL?.trim() || "info") as Config["logLevel"];
   const attest = opt("ATTEST_CONTRACT");
   if (attest && !/^0x[0-9a-fA-F]{40}$/.test(attest)) throw new ConfigError("ATTEST_CONTRACT must be a 0x address.");
+  const qoresignSeed = opt("QORESIGN_SEED");
+  if (qoresignSeed && Buffer.from(qoresignSeed, "base64").length !== 32) throw new ConfigError("QORESIGN_SEED must be a base64 32-byte seed (generate one with: pnpm --filter @qorewatch/bot qoresign:seed).");
   return {
     telegramToken: token,
     ...(opt("TELEGRAM_API_ROOT") ? { telegramApiRoot: opt("TELEGRAM_API_ROOT")! } : {}),
@@ -76,5 +80,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     pollMs: int("POLL_MS", 1500),
     logLevel: ["debug", "info", "warn", "error"].includes(level) ? level : "info",
     ...(attest ? { attestContract: attest.toLowerCase() } : {}),
+    ...(qoresignSeed ? { qoresignSeed } : {}),
   };
 }

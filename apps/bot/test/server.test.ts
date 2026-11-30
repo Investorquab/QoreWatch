@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Store } from "../src/db/store.js";
 import { createServer } from "../src/server/http.js";
 import { attestHook, canonicalReport, codeBytes, codeFromBytes, reportHash } from "../src/attest.js";
+import { createReportSigner, verifyReportSignature } from "../src/reportsign.js";
 import { silentLogger } from "../src/log.js";
 import type { Config } from "../src/config.js";
 import { FakeMessenger } from "./fakes.js";
@@ -17,6 +18,25 @@ function setup(status = { height: 10_386_499, chainHeight: 10_386_500, lagBlocks
 }
 
 describe("HTTP API", () => {
+  it("signs /check reports with QoreSign and serves the public key", async () => {
+    const store = new Store(":memory:");
+    const fc = fakeChain();
+    const chainId = fc.chain.cfg.chainId;
+    const signer = createReportSigner(Buffer.alloc(32, 3).toString("base64"), chainId)!;
+    const app = createServer({ config, store, chain: fc.chain, log: silentLogger, reportSigner: signer, status: () => ({ height: 1, chainHeight: 1, lagBlocks: 0 }) });
+    const check = (await (await app.request(`/api/check/${ME}`)).json()) as { signature: { canonical: string; value: string; publicKey: string; keyFingerprint: string } };
+    expect(check.signature).toBeTruthy();
+    expect(check.signature.keyFingerprint).toBe(signer.fingerprint);
+    expect(verifyReportSignature(check.signature.canonical, check.signature.value, check.signature.publicKey, chainId)).toBe(true);
+    // A tampered report no longer verifies under the published key.
+    expect(verifyReportSignature(check.signature.canonical.replace(/"score":\d+/, '"score":1'), check.signature.value, check.signature.publicKey, chainId)).toBe(false);
+    const pub = (await (await app.request("/api/pubkey")).json()) as { publicKey: string; keyFingerprint: string };
+    expect(pub.publicKey).toBe(signer.publicKeyB64);
+    // Without a signer, reports are unsigned and /pubkey is 404.
+    expect((await (await setup().app.request(`/api/check/${ME}`)).json() as { signature: unknown }).signature).toBeNull();
+    expect((await setup().app.request("/api/pubkey")).status).toBe(404);
+  });
+
   it("reports health from the watcher's lag", async () => {
     expect((await setup().app.request("/healthz")).status).toBe(200);
     const behind = setup({ height: 1, chainHeight: 1000, lagBlocks: 999 });

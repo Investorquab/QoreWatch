@@ -12,6 +12,7 @@ import { COMMANDS, createBot } from "./telegram/bot.js";
 import { Watcher } from "./watcher/watcher.js";
 import { Jobs } from "./watcher/jobs.js";
 import { createServer } from "./server/http.js";
+import { createReportSigner } from "./reportsign.js";
 import { renderCard } from "./cards/card.js";
 import { runCheck } from "./lookups.js";
 import { poolPrices } from "./features/pools.js";
@@ -69,8 +70,10 @@ async function main(): Promise<void> {
   const jobs = new Jobs({ store, chain, deliverer, messenger, log, publicUrl: config.publicUrl, height: () => watcher.status.height });
   const attest = config.attestContract ? attestHook({ store, chain, messenger, log, contract: config.attestContract, publicUrl: config.publicUrl }) : undefined;
 
+  const reportSigner = createReportSigner(config.qoresignSeed, chain.cfg.chainId);
+  if (reportSigner) log.info("signing /check reports with QoreSign", { keyFingerprint: reportSigner.fingerprint });
   const web = webDir();
-  const app = createServer({ config, store, chain, log, ...(web ? { webDir: web } : {}), status: () => watcher.status });
+  const app = createServer({ config, store, chain, log, ...(web ? { webDir: web } : {}), ...(reportSigner ? { reportSigner } : {}), status: () => watcher.status });
   const server = serve({ fetch: app.fetch, hostname: config.httpHost, port: config.httpPort }, () =>
     log.info("http server listening", { host: config.httpHost, port: config.httpPort, pages: web ? "yes" : "no (build apps/web)" }),
   );

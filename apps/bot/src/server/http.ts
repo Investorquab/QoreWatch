@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { classify, explainTx, isEvmAddress, plain, qorToEvm, toQor, isQorAddress } from "@qorewatch/core";
 import { canonicalReport, codeBytes, rememberIssued, reportHash } from "../attest.js";
+import type { ReportSigner } from "../reportsign.js";
 import type { Chain } from "../chain.js";
 import type { Store } from "../db/store.js";
 import type { Config } from "../config.js";
@@ -18,6 +19,8 @@ export interface ServerDeps {
   log: Logger;
   /** Built web pages (apps/web/dist). */
   webDir?: string;
+  /** When set, /check reports are signed with the bot's QoreSign key. */
+  reportSigner?: ReportSigner;
   status: () => { height?: number; chainHeight?: number; lagBlocks?: number; lastError?: string };
 }
 
@@ -94,7 +97,17 @@ export function createServer(deps: ServerDeps): Hono {
       explorer: deps.chain.cfg.explorer,
       botUsername: deps.config.botUsername,
       attestContract: deps.config.attestContract ?? null,
+      qoresign: deps.reportSigner
+        ? { algorithm: "ml-dsa-87", domain: deps.reportSigner.domain, keyFingerprint: deps.reportSigner.fingerprint, publicKey: deps.reportSigner.publicKeyB64 }
+        : null,
     }),
+  );
+
+  // The QoreSign public key anyone can use to verify a signed /check report.
+  api.get("/pubkey", (c) =>
+    deps.reportSigner
+      ? c.json({ algorithm: "ml-dsa-87", chainId: deps.reportSigner.chainId, domain: deps.reportSigner.domain, keyFingerprint: deps.reportSigner.fingerprint, publicKey: deps.reportSigner.publicKeyB64 })
+      : c.json({ error: "This deployment does not sign reports." }, 404),
   );
 
   // The link page shows the memo to sign and waits for the bot to see it on chain.
@@ -177,7 +190,14 @@ export function createServer(deps: ServerDeps): Hono {
     const a = addr(c);
     const r = await runCheck({ chain: deps.chain, store: deps.store, publicUrl: deps.config.publicUrl }, a);
     const handle = await deps.chain.handles.reverse(a);
-    return c.json(json({ ...r, handle: handle ?? null, findings: r.findings.map((f) => ({ ...f, title: plain(f.title), detail: plain(f.detail) })) }));
+    // Sign the canonical report (the same form the attestation hashes) so anyone can verify, with
+    // the key from /pubkey, that this score card really came from QoreWatch.
+    let signature: { algorithm: string; canonical: string; value: string; keyFingerprint: string; publicKey: string } | null = null;
+    if (deps.reportSigner) {
+      const canonical = canonicalReport(r);
+      signature = { algorithm: "ml-dsa-87", canonical, value: deps.reportSigner.sign(canonical), keyFingerprint: deps.reportSigner.fingerprint, publicKey: deps.reportSigner.publicKeyB64 };
+    }
+    return c.json(json({ ...r, handle: handle ?? null, findings: r.findings.map((f) => ({ ...f, title: plain(f.title), detail: plain(f.detail) })), signature }));
   });
 
   api.get("/tx/:hash", async (c) => {

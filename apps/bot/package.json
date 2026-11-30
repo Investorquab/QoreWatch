@@ -11,10 +11,12 @@
     "lint": "eslint src test",
     "test": "vitest run",
     "dev": "tsx --env-file=.env src/main.ts",
+    "qoresign:seed": "tsx scripts/qoresign-seed.ts",
     "start": "node --env-file=.env dist/main.js"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.19",
+    "@qorechain/qoresign": "0.2.0",
     "@qorewatch/core": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
     "grammy": "^1.46.0",
