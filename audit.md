@@ -12,6 +12,7 @@ It is not a third-party audit. Known gaps are under **Limitations**.
 | Wallet | QoreX 0.4.3 browser extension, testnet |
 | Automated tests | 152, all passing: 54 core, 85 bot (4 of them security regressions from the second pass), 6 web, 7 Foundry |
 | Second pass | 20 November 2026, an attacker-minded re-audit of commit `2f7d588` with working exploits, local only (section 7) |
+| Third pass | 30 November 2026, the PQC-gated contract `0x146fb0be…9ef`, the governance rework and the MCP server; leads L-1 to L-4 worked (section 8). Tests now 163 (54 core, 92 bot, 6 web, 8 Foundry, 3 MCP) |
 
 ## Summary
 
@@ -144,9 +145,64 @@ Three findings, F-8 to F-10 below. Each was first shown as a test that fails on 
 
 **Leads not confirmed** (kept open, with what would settle them):
 - **L-1:** the "hybrid-signed" check reads the transaction's PQC mode, not which account's post-quantum key signed. Only the `required` mode was ever seen on testnet, where every signer must hybrid-sign; a test on a chain in `optional` mode would settle it.
-- **L-2:** `deploy/scripts/ship.sh` uploads the bot settings to a fixed name, `/tmp/qorewatch-bot.env`. On a shared server another user could create that file first. With Ubuntu's default `fs.protected_regular` the upload then fails instead of leaking (the file is written with `umask 077`); a private `mktemp -d` folder would remove the doubt. Not changed in this pass, to keep the deployed kit as tested.
+- **L-2:** `deploy/scripts/ship.sh` uploads the bot settings to a fixed name, `/tmp/qorewatch-bot.env`. On a shared server another user could create that file first. With Ubuntu's default `fs.protected_regular` the upload then fails instead of leaking (the file is written with `umask 077`); a private `mktemp -d` folder would remove the doubt. *(Fixed in the third pass — see section 8.)*
 - **L-3:** the API's rate limit trusts `X-Forwarded-For`. Caddy replaces that header, so only a process on the same machine could forge it.
 - **L-4:** `/api/attest/:code` lists the chat's linked accounts to whoever holds the code (the code is short-lived and now useless to anyone else, see F-10).
+
+## 8. Third pass: the on-chain gate, governance and the MCP server (30 November 2026)
+
+This pass re-audited what the final push added — the redeployed, PQC-gated `QoreWatchAttest`, the
+governance-alert rework, and the new read-only MCP server — and worked the four leads left open at
+the end of the second pass (L-1 to L-4). Live transaction hashes are in
+`private/evidence/final-push-live.md`; the organisers' FAQ is in [docs/AUDIT.md](docs/AUDIT.md).
+
+| | |
+| --- | --- |
+| Date | 30 November 2026 |
+| Contract | `QoreWatchAttest` at `0x146fb0be38c725bd1ebef37c23910c469d2af9ef` (testnet, block 10914851, deploy tx `0x980b9a09…e18`); previous `0x52f29cb4…ed273` kept for reference |
+| Automated tests | 163: 54 core, 92 bot, 6 web, 8 Foundry, 3 MCP |
+
+**The on-chain PQC gate.** `attest(...)` now calls `pqcKeyStatus` on the precompile at
+`0x0000000000000000000000000000000000000a02` and reverts `NoPostQuantumKey` unless the sender has a
+registered ML-DSA-87 key (`contracts/src/QoreWatchAttest.sol`). We checked it three ways: a live
+accept (attest tx `0xffb63ee5…5e6e`, score 100, block 10915229), a live read-only refuse (an
+`eth_call` of `attest` from `0x…dEaD` reverts `NoPostQuantumKey`; from the registered deployer it
+passes), and eight Foundry tests including `test_refuses_an_account_without_a_post_quantum_key`
+(precompile mocked via `vm.etch` over `0x…0a02`). The attestation is always about `msg.sender`, the
+contract holds no funds and rejects value (`test_rejects_money`), and it records the reported
+`algorithmId` for transparency. No new finding.
+
+**Governance alerts.** The changes were driven by real-use bugs the developer saw in their own
+alerts (a summary cut mid-word, "New proposal" and "ends in under 2 hours" arriving together). We
+checked them for new attack surface: proposal titles and summaries are sender-controlled and still
+escaped on the same path as every other alert; summaries are now clamped at a word or sentence
+boundary with "…"; the "ends soon" alert is suppressed when a proposal is first seen with under two
+hours left; times render in the chat's own zone with UTC in brackets; and the "Mute governance" /
+"Only results" buttons go through the same admin re-check as every other callback. Covered by the
+bot tests (now 92), including a regression for the mid-word cut and the duplicate alert. No new
+finding.
+
+**MCP server (`apps/mcp`).** A read-only server over stdio exposing `check_address`,
+`recent_activity` and `explain_tx`, built on `packages/core`. It signs nothing, holds no key, takes
+no secret, and only reads public chain data through the same endpoints as the bot. Its logic is
+unit-tested offline (3 tests) and it was run live against the testnet deployer (`check_address` →
+score 100/100). No new finding.
+
+**The four open leads.**
+
+| Lead | Status | Evidence |
+| --- | --- | --- |
+| **L-1** — the "hybrid-signed" check reads the tx's PQC mode, not which account's PQC key signed | **open**, honestly documented | Only the chain's `required` hybrid mode exists on testnet, where every signer must hybrid-sign. Closing it means verifying the ML-DSA-87 signature against the signer's registered key with `@qorechain/pqc` (step 3b #6). The on-chain gate (section 8) now independently requires a registered PQC key for attestations. |
+| **L-2** — `ship.sh` wrote the bot settings to a fixed `/tmp/qorewatch-bot.env` | **fixed** | `ship.sh` now uploads into a fresh `mktemp -d` directory (mode 0700) under `umask 077`, never a predictable name; `server-release.sh` installs it as the root-only `bot.env` and removes the directory; `deploy/README.md` updated. `bash -n` clean. |
+| **L-3** — the API rate limit trusts `X-Forwarded-For` | **mitigated by deployment** | Caddy replaces `X-Forwarded-For` with the real client address and drops a forged one (`deploy/caddy/qorewatch.caddy.template`), so only a process on the same machine could forge it. |
+| **L-4** — `/api/attest/:code` lists the chat's linked accounts to a code holder | **low risk after F-10** | The code is short-lived and, since F-10, useless to anyone the chat has not linked. |
+
+**Also hardened this pass:** `verify.sh` now warns (without failing) when the main
+`/etc/caddy/Caddyfile` has lost its `import conf.d/*.caddy` line — the way a neighbour's redeploy on
+the shared server can quietly unserve QoreWatch's site — so an operator sees it on the next check.
+
+No new High or Medium findings in the third pass. L-2 is fixed; L-1, L-3 and L-4 stay documented
+with their real risk.
 
 ## Findings
 
