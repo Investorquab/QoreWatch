@@ -12,7 +12,7 @@ It is not a third-party audit. Known gaps are under **Limitations**.
 | Wallet | QoreX 0.4.3 browser extension, testnet |
 | Automated tests | 152, all passing: 54 core, 85 bot (4 of them security regressions from the second pass), 6 web, 7 Foundry |
 | Second pass | 20 November 2026, an attacker-minded re-audit of commit `2f7d588` with working exploits, local only (section 7) |
-| Third pass | 30 November 2026, the PQC-gated contract `0x146fb0be…9ef`, the governance rework and the MCP server; leads L-1 to L-4 worked (section 8). Tests now 176 (62 core, 95 bot, 8 web, 8 Foundry, 3 MCP) |
+| Third pass | 30 November 2026, the PQC-gated contract `0x146fb0be…9ef`, the governance rework and the MCP server; leads L-1 to L-4 worked (section 8). Tests now 181 (62 core, 100 bot, 8 web, 8 Foundry, 3 MCP) |
 
 ## Summary
 
@@ -160,7 +160,7 @@ the end of the second pass (L-1 to L-4). Live transaction hashes are in
 | --- | --- |
 | Date | 30 November 2026 |
 | Contract | `QoreWatchAttest` at `0x146fb0be38c725bd1ebef37c23910c469d2af9ef` (testnet, block 10914851, deploy tx `0x980b9a09…e18`); previous `0x52f29cb4…ed273` kept for reference |
-| Automated tests | 176: 62 core, 95 bot, 8 web, 8 Foundry, 3 MCP |
+| Automated tests | 181: 62 core, 100 bot, 8 web, 8 Foundry, 3 MCP |
 
 **The on-chain PQC gate.** `attest(...)` now calls `pqcKeyStatus` on the precompile at
 `0x0000000000000000000000000000000000000a02` and reverts `NoPostQuantumKey` unless the sender has a

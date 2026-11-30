@@ -121,7 +121,7 @@ forged record is refused.
 | Copied attest code (F-10) | `apps/bot/test/security/attest-frontrun.test.ts` |
 | Handle double-signature verification | `verifies a real record…`, `refuses lies` in `apps/bot/test/bot.test.ts` |
 
-Totals: **176 automated tests** (62 core, 95 bot, 8 web, 8 Foundry, 3 MCP), plus 30 live testnet
+Totals: **181 automated tests** (62 core, 100 bot, 8 web, 8 Foundry, 3 MCP), plus 30 live testnet
 steps and 6 pages with the real QoreX extension. Re-run with `pnpm check`.
 
 ---
