@@ -6,6 +6,13 @@ Built for the QoreChain *Build Before Q-Day* Developer Fest, Quantum Pass track.
 
 **Start it: [t.me/qorewatchbot](https://t.me/qorewatchbot)** · **Website: [qorewatch.185-7-81-139.sslip.io](https://qorewatch.185-7-81-139.sslip.io/)**
 
+> ### What a judge can check in 2 minutes
+>
+> - **Use it now.** Open [t.me/qorewatchbot](https://t.me/qorewatchbot) and send `/check qor1n9pxp5mw369kn4f3ylwjr7r99d36qun4du45r8` — a post-quantum health score in seconds, no signup.
+> - **A contract that calls a PQC precompile.** `QoreWatchAttest` calls `pqcKeyStatus` at `0x…0a02` and **refuses any account without a registered ML-DSA-87 key** (`NoPostQuantumKey`). Live proof: deploy tx [`0x980b9a09…e18`](https://explore.qore.network/tx/0x980b9a09ef6b48ef3ff524e9b620769f52d6d3a7e6ac4e26724f0ae0cfe26e18), a registered account accepted [`0xffb63ee5…5e6e`](https://explore.qore.network/tx/0xffb63ee5f6ae30576586f0c96ee900fa3f87ec255b236602b3bcc3e5fe7a5e6e) (score 100), a classical-only account reverts the gate (shown read-only by `eth_call` + a Foundry test). Details: [docs/AUDIT.md](docs/AUDIT.md).
+> - **Live and hardened.** Every page is HTTPS with a strict CSP and security headers; `25/25` server checks pass ([deploy/README.md](deploy/README.md)).
+> - **Verified work.** 163 automated tests, two attacker-minded audit passes, 10 findings fixed ([audit.md](audit.md), [docs/AUDIT.md](docs/AUDIT.md)).
+
 ![QoreWatch landing page](docs/screenshots/landing.jpg)
 
 | | |
