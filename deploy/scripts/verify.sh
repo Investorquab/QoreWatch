@@ -8,6 +8,7 @@ need_root
 FAILS=0
 ok()  { printf '  \033[32mPASS\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; FAILS=$((FAILS+1)); }
+wrn() { printf '  \033[33mWARN\033[0m %s\n' "$*"; }
 chk() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
 
 PUBLIC_URL="$(grep -m1 '^PUBLIC_URL=' "$QW_ETC/bot.env" 2>/dev/null | cut -d= -f2- | tr -d '\r' | sed 's#/*$##')"
@@ -17,6 +18,16 @@ chk "qorewatch.service is running" systemctl is-active qorewatch
 chk "qorewatch.service starts at boot" systemctl is-enabled qorewatch
 chk "the daily backup timer is on" systemctl is-enabled qorewatch-backup.timer
 chk "Caddy is running" systemctl is-active caddy
+# QoreWatch's site lives in /etc/caddy/conf.d/; the main Caddyfile must import it. On a shared
+# box a neighbour's redeploy can overwrite the Caddyfile and drop that import, which quietly
+# unserves QoreWatch. This is a WARN, not a FAIL: it does not touch this server's own health.
+if [[ -f /etc/caddy/conf.d/qorewatch.caddy ]]; then
+  if [[ -f /etc/caddy/Caddyfile ]] && grep -qE '^[[:space:]]*import[[:space:]]+conf\.d/\*\.caddy([[:space:]]|$)' /etc/caddy/Caddyfile; then
+    ok "the main Caddyfile imports conf.d/*.caddy (QoreWatch's site is served)"
+  else
+    wrn "/etc/caddy/Caddyfile is missing 'import conf.d/*.caddy' — QoreWatch's site may be unserved (a neighbour's deploy can drop it). Re-add it, then: caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy"
+  fi
+fi
 chk "QoreWatch's node is $NODE_MIN or newer ($("$QW_BIN/node" -v 2>/dev/null))" node_ok
 chk "runs as the unprivileged qorewatch user" bash -c '[[ "$(ps -o user= -p "$(systemctl show -p MainPID --value qorewatch)")" == qorewatch ]]'
 echo " secrets"
