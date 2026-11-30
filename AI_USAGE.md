@@ -82,7 +82,7 @@ wallet transaction and every change to the server** — each approved explicitly
 
 ## How the AI's output was checked
 
-- **Tests — 163 in all, green before every commit:** `packages/core` 54, `apps/bot` 92,
+- **Tests — 174 in all, green before every commit:** `packages/core` 62, `apps/bot` 95,
   `apps/web` 6, `contracts` (Foundry) 8, `apps/mcp` 3. `pnpm check` runs lint, types, all of
   them and the production build.
 - **Live testnet:** every alert was run against the real testnet with funded test accounts,
@@ -139,7 +139,7 @@ wallet transaction and every change to the server** — each approved explicitly
 
 - **70 commits** on `main` (4 in the competition-week final push so far), each small and
   `pnpm check`-green.
-- **163 automated tests** across five workspaces (counts above), plus live testnet runs.
+- **174 automated tests** across five workspaces (counts above), plus live testnet runs.
 - **10 audit findings** (F-1 to F-10), all fixed, each with a commit and a test or live step.
 - **5 workspaces:** `packages/core`, `apps/bot`, `apps/web`, `apps/mcp`, `contracts`.
 - **Time** is not tracked to the hour, so no figure is invented here; the build spanned the

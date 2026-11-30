@@ -11,7 +11,7 @@ Built for the QoreChain *Build Before Q-Day* Developer Fest, Quantum Pass track.
 > - **Use it now.** Open [t.me/qorewatchbot](https://t.me/qorewatchbot) and send `/check qor1n9pxp5mw369kn4f3ylwjr7r99d36qun4du45r8` — a post-quantum health score in seconds, no signup.
 > - **A contract that calls a PQC precompile.** `QoreWatchAttest` calls `pqcKeyStatus` at `0x…0a02` and **refuses any account without a registered ML-DSA-87 key** (`NoPostQuantumKey`). Live proof: deploy tx [`0x980b9a09…e18`](https://explore.qore.network/tx/0x980b9a09ef6b48ef3ff524e9b620769f52d6d3a7e6ac4e26724f0ae0cfe26e18), a registered account accepted [`0xffb63ee5…5e6e`](https://explore.qore.network/tx/0xffb63ee5f6ae30576586f0c96ee900fa3f87ec255b236602b3bcc3e5fe7a5e6e) (score 100), a classical-only account reverts the gate (shown read-only by `eth_call` + a Foundry test). Details: [docs/AUDIT.md](docs/AUDIT.md).
 > - **Live and hardened.** Every page is HTTPS with a strict CSP and security headers; `25/25` server checks pass ([deploy/README.md](deploy/README.md)).
-> - **Verified work.** 163 automated tests, two attacker-minded audit passes, 10 findings fixed ([audit.md](audit.md), [docs/AUDIT.md](docs/AUDIT.md)).
+> - **Verified work.** 174 automated tests, three attacker-minded audit passes, 10 findings fixed ([audit.md](audit.md), [docs/AUDIT.md](docs/AUDIT.md)).
 
 ![QoreWatch landing page](docs/screenshots/landing.jpg)
 
@@ -21,7 +21,7 @@ Built for the QoreChain *Build Before Q-Day* Developer Fest, Quantum Pass track.
 | Reads | every block of `qorechain-diana` (about one every 1.4 s): native transactions, their events and EVM token logs |
 | Linking | one 1 uqor self-send signed in QoreX with ML-DSA-87 (hybrid); QoreWatch never sees a key |
 | Contract | `QoreWatchAttest` at [`0x146fb0be38c725bd1ebef37c23910c469d2af9ef`](https://explore.qore.network/tx/0x980b9a09ef6b48ef3ff524e9b620769f52d6d3a7e6ac4e26724f0ae0cfe26e18) (testnet, block 10914851; previous deployment `0x52f29cb4f18ec44acbb997b94c0776e4e35ed273`) |
-| Tests | 163 automated (54 core, 92 bot, 6 web, 8 Foundry, 3 MCP), including 4 security regressions from a second, attacker-minded audit pass; 30 of 30 live testnet steps; 6 of 6 pages with the real QoreX extension; 25 of 25 server checks on fresh and shared Ubuntu 24.04 servers ([audit.md](audit.md)) |
+| Tests | 174 automated (62 core, 95 bot, 6 web, 8 Foundry, 3 MCP), including 4 security regressions from a second, attacker-minded audit pass and independent ML-DSA-87 signature verification from the third; 30 of 30 live testnet steps; 6 of 6 pages with the real QoreX extension; 25 of 25 server checks on fresh and shared Ubuntu 24.04 servers ([audit.md](audit.md)) |
 | Stack | Node 22, TypeScript, grammY, Hono, SQLite (`node:sqlite`), viem, Vite, Foundry |
 
 ---

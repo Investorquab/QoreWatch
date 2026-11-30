@@ -12,7 +12,7 @@ It is not a third-party audit. Known gaps are under **Limitations**.
 | Wallet | QoreX 0.4.3 browser extension, testnet |
 | Automated tests | 152, all passing: 54 core, 85 bot (4 of them security regressions from the second pass), 6 web, 7 Foundry |
 | Second pass | 20 November 2026, an attacker-minded re-audit of commit `2f7d588` with working exploits, local only (section 7) |
-| Third pass | 30 November 2026, the PQC-gated contract `0x146fb0be…9ef`, the governance rework and the MCP server; leads L-1 to L-4 worked (section 8). Tests now 163 (54 core, 92 bot, 6 web, 8 Foundry, 3 MCP) |
+| Third pass | 30 November 2026, the PQC-gated contract `0x146fb0be…9ef`, the governance rework and the MCP server; leads L-1 to L-4 worked (section 8). Tests now 174 (62 core, 95 bot, 6 web, 8 Foundry, 3 MCP) |
 
 ## Summary
 
@@ -144,7 +144,7 @@ The first pass proved the product works and refused the attacks we expected. The
 Three findings, F-8 to F-10 below. Each was first shown as a test that fails on the old code, then fixed, then the test was re-run.
 
 **Leads not confirmed** (kept open, with what would settle them):
-- **L-1:** the "hybrid-signed" check reads the transaction's PQC mode, not which account's post-quantum key signed. Only the `required` mode was ever seen on testnet, where every signer must hybrid-sign; a test on a chain in `optional` mode would settle it.
+- **L-1:** the "hybrid-signed" check reads the transaction's PQC mode, not which account's post-quantum key signed. Only the `required` mode was ever seen on testnet, where every signer must hybrid-sign; a test on a chain in `optional` mode would settle it. *(Closed in the third pass — the bot now verifies the signature against the signer's registered key; see section 8.)*
 - **L-2:** `deploy/scripts/ship.sh` uploads the bot settings to a fixed name, `/tmp/qorewatch-bot.env`. On a shared server another user could create that file first. With Ubuntu's default `fs.protected_regular` the upload then fails instead of leaking (the file is written with `umask 077`); a private `mktemp -d` folder would remove the doubt. *(Fixed in the third pass — see section 8.)*
 - **L-3:** the API's rate limit trusts `X-Forwarded-For`. Caddy replaces that header, so only a process on the same machine could forge it.
 - **L-4:** `/api/attest/:code` lists the chat's linked accounts to whoever holds the code (the code is short-lived and now useless to anyone else, see F-10).
@@ -160,7 +160,7 @@ the end of the second pass (L-1 to L-4). Live transaction hashes are in
 | --- | --- |
 | Date | 30 November 2026 |
 | Contract | `QoreWatchAttest` at `0x146fb0be38c725bd1ebef37c23910c469d2af9ef` (testnet, block 10914851, deploy tx `0x980b9a09…e18`); previous `0x52f29cb4…ed273` kept for reference |
-| Automated tests | 163: 54 core, 92 bot, 6 web, 8 Foundry, 3 MCP |
+| Automated tests | 174: 62 core, 95 bot, 6 web, 8 Foundry, 3 MCP |
 
 **The on-chain PQC gate.** `attest(...)` now calls `pqcKeyStatus` on the precompile at
 `0x0000000000000000000000000000000000000a02` and reverts `NoPostQuantumKey` unless the sender has a
@@ -192,7 +192,7 @@ score 100/100). No new finding.
 
 | Lead | Status | Evidence |
 | --- | --- | --- |
-| **L-1** — the "hybrid-signed" check reads the tx's PQC mode, not which account's PQC key signed | **open**, honestly documented | Only the chain's `required` hybrid mode exists on testnet, where every signer must hybrid-sign. Closing it means verifying the ML-DSA-87 signature against the signer's registered key with `@qorechain/pqc` (step 3b #6). The on-chain gate (section 8) now independently requires a registered PQC key for attestations. |
+| **L-1** — the "hybrid-signed" check read the tx's PQC mode, not which account's PQC key signed | **closed** | The bot now independently verifies a link's ML-DSA-87 signature against the signer's **registered** key before linking, instead of trusting the chain's `pqc_hybrid_verify` event: `verifyHybridSignature` in `packages/core/src/hybrid.ts` rebuilds the signed bytes with `@qorechain/pqc` (`hybridSignBytes`) and checks them with `mldsa87.verify` against the key from `/qorechain/pqc/v1/account/{signer}`; a definitive mismatch is refused (`sig_unverified`). Tested in `packages/core/test/hybrid.test.ts` against a real testnet tx (verifies true; a wrong key, a wrong chain id and a tampered body all verify false) and in the bot's link tests. The on-chain attest gate (section 8) separately requires a registered PQC key. |
 | **L-2** — `ship.sh` wrote the bot settings to a fixed `/tmp/qorewatch-bot.env` | **fixed** | `ship.sh` now uploads into a fresh `mktemp -d` directory (mode 0700) under `umask 077`, never a predictable name; `server-release.sh` installs it as the root-only `bot.env` and removes the directory; `deploy/README.md` updated. `bash -n` clean. |
 | **L-3** — the API rate limit trusts `X-Forwarded-For` | **mitigated by deployment** | Caddy replaces `X-Forwarded-For` with the real client address and drops a forged one (`deploy/caddy/qorewatch.caddy.template`), so only a process on the same machine could forge it. |
 | **L-4** — `/api/attest/:code` lists the chat's linked accounts to a code holder | **low risk after F-10** | The code is short-lived and, since F-10, useless to anyone the chat has not linked. |
@@ -201,8 +201,9 @@ score 100/100). No new finding.
 `/etc/caddy/Caddyfile` has lost its `import conf.d/*.caddy` line — the way a neighbour's redeploy on
 the shared server can quietly unserve QoreWatch's site — so an operator sees it on the next check.
 
-No new High or Medium findings in the third pass. L-2 is fixed; L-1, L-3 and L-4 stay documented
-with their real risk.
+No new High or Medium findings in the third pass. **L-1 and L-2 are now closed** (L-1 by independent
+ML-DSA-87 signature verification against the signer's registered key, L-2 by the private per-upload
+directory); L-3 and L-4 stay documented with their real, low risk.
 
 ## Findings
 

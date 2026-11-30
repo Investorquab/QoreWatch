@@ -90,7 +90,14 @@ code. The bot accepts the link only when:
   sender), never from `fee_payer` — the fix for finding **F-8**, so a fee grant cannot make the
   bot link the granter's address;
 - the address was **claimed on the link page before signing**, binding the code to one address so a
-  copied, still-pending code links nobody (finding **F-1**).
+  copied, still-pending code links nobody (finding **F-1**);
+- the **ML-DSA-87 signature is independently verified against the signer's registered key**
+  (lead **L-1**): rather than trusting the chain's `pqc_hybrid_verify` event, the bot rebuilds the
+  exact signed bytes with `@qorechain/pqc` (`hybridSignBytes`) and checks them with `mldsa87.verify`
+  against the key from `/qorechain/pqc/v1/account/{signer}`
+  ([`../packages/core/src/hybrid.ts`](../packages/core/src/hybrid.ts)). A signature that does not
+  match the registered key is refused (`sig_unverified`); if the check cannot run, the chain's own
+  verification still stands.
 
 ### How does QoreWatch trust a QoreX `@handle`?
 
@@ -108,12 +115,13 @@ forged record is refused.
 | Attestation is always about the sender | `test_attestation_is_always_about_the_sender` (Foundry) |
 | Score/report/value guards | `test_rejects_scores_above_100`, `test_rejects_an_empty_report`, `test_rejects_money` (Foundry) |
 | Hybrid-only linking | `not_hybrid` / `failed_tx` cases in `apps/bot/test/bot.test.ts` |
+| Independent ML-DSA-87 signature verification (L-1) | `packages/core/test/hybrid.test.ts` (real tx verifies; wrong key / wrong chain / tampered body fail) + the `sig_unverified` and verified-message cases in `apps/bot/test/bot.test.ts` |
 | Fee-grant signer confusion (F-8) | `apps/bot/test/security/feegrant-link.test.ts` |
 | Copied link code (F-1) | `packages/core/test/store.test.ts`, `packages/core/test/watcher.test.ts` |
 | Copied attest code (F-10) | `apps/bot/test/security/attest-frontrun.test.ts` |
 | Handle double-signature verification | `verifies a real record…`, `refuses lies` in `apps/bot/test/bot.test.ts` |
 
-Totals: **163 automated tests** (54 core, 92 bot, 6 web, 8 Foundry, 3 MCP), plus 30 live testnet
+Totals: **174 automated tests** (62 core, 95 bot, 6 web, 8 Foundry, 3 MCP), plus 30 live testnet
 steps and 6 pages with the real QoreX extension. Re-run with `pnpm check`.
 
 ---
@@ -152,10 +160,11 @@ and the MCP server, and worked the open leads L-1…L-4; see the "Third pass" se
   does not expose the proof-of-possession flag (it is REST-only, and enforced by the chain at
   registration); the contract therefore requires `registered == true`. Proof of possession shows in
   `/check` as an informational finding, not an on-chain gate.
-- **L-1 (open):** the bot's "hybrid-signed" link check reads the transaction's PQC mode, not which
-  account's post-quantum key signed. Only the chain's `required` hybrid mode was seen on testnet,
-  where every signer must hybrid-sign. Closing it means verifying the ML-DSA-87 signature against
-  the signer's registered key with `@qorechain/pqc` (step 3b #6).
+- **L-1 (closed):** the bot no longer relies only on the chain's `pqc_hybrid_verify` event. It
+  independently verifies a link's ML-DSA-87 signature against the signer's **registered** key with
+  `@qorechain/pqc` (`verifyHybridSignature`, `packages/core/src/hybrid.ts`), and refuses a link
+  whose signature does not match (`sig_unverified`). Verified against a real testnet transaction and
+  negative cases in `packages/core/test/hybrid.test.ts`.
 - **L-2 (fixed this pass):** `ship.sh` no longer writes the bot settings to a fixed `/tmp` name; it
   uses a fresh `mktemp -d` directory (mode 0700) under `umask 077`, and `server-release.sh` removes
   it after installing the root-only `bot.env`.
