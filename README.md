@@ -281,6 +281,19 @@ All on QoreChain testnet `qorechain-diana` (EVM chain 9800). Explorer: [explore.
 | Alpha's second account (key registered through the fix-key page) | `qor1kdlczz5mwkamhwnhsur8mfwhqy3t66vqhgzt6r` |
 | A never-used account from the live run (key registration with proof of possession) | `qor1w822n4h5lr3y8ujmqlkt8gctnfgypzk77d95yk` |
 
+**Recent live proofs** (current deployer `qor1n9pxp5…`, 28 Nov 2026):
+
+| Proof | Transaction |
+| --- | --- |
+| Contract deployed (with the on-chain PQC gate) | `0x980b9a09ef6b48ef3ff524e9b620769f52d6d3a7e6ac4e26724f0ae0cfe26e18` (block 10914851) |
+| Post-quantum key registered (proof of possession) | `FB7FB772740D20D95C2BF7BB5546570D602B483E95D2915C5E9EBFAFB32B186C` |
+| Attestation accepted by the PQC gate (score 100) | `0xffb63ee5f6ae30576586f0c96ee900fa3f87ec255b236602b3bcc3e5fe7a5e6e` (block 10915229) |
+| Test token moved (10 fUSD to bravo) | `AD1D6D7C21E0C5445418B132292D5A3F29CA1513F66C08A9834F722E275CE969` (height 10917335) |
+| Smart account: session key + spending rule | `77192498958A14963FF9C0A8FF9340E560858DF72A5ACBA22F32D48D08EA65FC` (height 10917678) |
+| EVM spending window opened | `BE105B9E73E1D19D96234D17CB96F6E398FEDA3B4C5B812ACDC1015BEF4FE08F` |
+
+A classical-only (unregistered) account is refused by the gate: an `eth_call` of `attest(…)` from such an account reverts `NoPostQuantumKey`, shown read-only against the deployed contract and by the Foundry tests.
+
 ## Repository layout
 
 ```
